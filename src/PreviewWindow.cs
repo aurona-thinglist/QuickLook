@@ -973,24 +973,37 @@ namespace QuickLook
             Deactivated += delegate
             {
                 if (!activatedOnce || closing || suppressDeactivate || trimMode) return;
-                // Only close when the pointer actually left the window (click outside); stray
-                // focus changes with the mouse still inside should not dismiss the preview.
-                try
+                // Wait a moment before deciding: when the click lands on Explorer the foreground
+                // window / cursor state settles a few milliseconds later, and dragging the window
+                // (DragMove) can reorder these events. Closing here immediately used to make the
+                // preview vanish after a window drag + clicking another file in Explorer.
+                DispatcherTimer check = new DispatcherTimer();
+                check.Interval = TimeSpan.FromMilliseconds(200);
+                check.Tick += delegate
                 {
-                    Native.POINT cursor;
-                    Native.GetCursorPos(out cursor);
-                    Point tl = PointToScreen(new Point(0, 0));
-                    Point br = PointToScreen(new Point(ActualWidth, ActualHeight));
-                    bool inside = cursor.X >= tl.X && cursor.X <= br.X && cursor.Y >= tl.Y && cursor.Y <= br.Y;
-                    if (inside) return;
-                    // Clicking another file in the source Explorer window keeps the preview
-                    // open; the selection poll will switch it to the new file.
-                    if (explorerWindow != IntPtr.Zero && Native.GetForegroundWindow() == explorerWindow) return;
-                }
-                catch
-                {
-                }
-                RequestClose();
+                    check.Stop();
+                    if (closing || suppressDeactivate || trimMode || IsActive) return;
+                    try
+                    {
+                        Native.POINT cursor;
+                        Native.GetCursorPos(out cursor);
+                        Point tl = PointToScreen(new Point(0, 0));
+                        Point br = PointToScreen(new Point(ActualWidth, ActualHeight));
+                        bool inside = cursor.X >= tl.X && cursor.X <= br.X && cursor.Y >= tl.Y && cursor.Y <= br.Y;
+                        if (inside) return;
+                        if (explorerWindow != IntPtr.Zero)
+                        {
+                            if (Native.GetForegroundWindow() == explorerWindow) return;
+                            IntPtr under = Native.WindowFromPoint(cursor);
+                            if (under != IntPtr.Zero && Native.GetAncestor(under, 2) == explorerWindow) return;
+                        }
+                    }
+                    catch
+                    {
+                    }
+                    RequestClose();
+                };
+                check.Start();
             };
 
             MouseMove += delegate(object s, MouseEventArgs e)
