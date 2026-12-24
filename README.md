@@ -23,7 +23,7 @@ Windows 文件快览工具：在资源管理器或桌面上选中文件，按空
 
 ## 安装与卸载
 
-- 安装包：`快览.exe`（单文件，无需管理员权限，默认安装到 `%LOCALAPPDATA%\QuickLook`）。
+- 安装包下载：项目 [Releases](https://github.com/aurona-thinglist/QuickLook/releases/latest) 页面里的 `快览.exe`（单文件，无需管理员权限，默认安装到 `%LOCALAPPDATA%\QuickLook`）。
 - 安装界面可以修改安装目录，选择是否创建桌面快捷方式、添加到开始菜单、安装完成后启动快览 / 查看使用说明。
 - 卸载：开始菜单「快览」里的「卸载快览」，或 Windows「应用和功能」里的「快览」。
 - 使用说明：安装目录下的 `使用说明.html`（开始菜单里也有快捷方式）。
