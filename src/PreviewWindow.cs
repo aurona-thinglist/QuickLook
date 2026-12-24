@@ -1,0 +1,2698 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace QuickLook
+{
+    public sealed class PreviewWindow : Window
+    {
+        const string Xaml = @"<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+        xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+        BorderBrush='#33000000' BorderThickness='1' CornerRadius='14'>
+  <Border.Resources>
+    <Style TargetType='ToolTip'>
+      <Setter Property='Foreground' Value='#1C1C1E'/>
+      <Setter Property='FontFamily' Value='__FONT__'/>
+      <Setter Property='FontSize' Value='12'/>
+      <Setter Property='Background' Value='Transparent'/>
+      <Setter Property='BorderThickness' Value='0'/>
+      <Setter Property='Template'>
+        <Setter.Value>
+          <ControlTemplate TargetType='ToolTip'>
+            <Border Background='#F5F5F9' BorderBrush='#D0D0D5' BorderThickness='1' CornerRadius='6' Padding='8,5'>
+              <ContentPresenter/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key='IconButton' TargetType='Button'>
+      <Setter Property='Width' Value='32'/>
+      <Setter Property='Height' Value='32'/>
+      <Setter Property='Margin' Value='2,0'/>
+      <Setter Property='Background' Value='Transparent'/>
+      <Setter Property='Foreground' Value='#3A3A3C'/>
+      <Setter Property='BorderThickness' Value='0'/>
+      <Setter Property='Cursor' Value='Hand'/>
+      <Setter Property='Focusable' Value='False'/>
+      <Setter Property='FontFamily' Value='Segoe MDL2 Assets'/>
+      <Setter Property='FontSize' Value='14'/>
+      <Setter Property='Template'>
+        <Setter.Value>
+          <ControlTemplate TargetType='Button'>
+            <Border x:Name='bd' Background='{TemplateBinding Background}' CornerRadius='8'>
+              <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='False'/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property='IsMouseOver' Value='True'>
+                <Setter TargetName='bd' Property='Background' Value='#DCDCE2'/>
+              </Trigger>
+              <Trigger Property='IsPressed' Value='True'>
+                <Setter TargetName='bd' Property='Background' Value='#C8C8CE'/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key='TextButton' TargetType='Button'>
+      <Setter Property='Height' Value='30'/>
+      <Setter Property='Margin' Value='4,0'/>
+      <Setter Property='Padding' Value='12,0'/>
+      <Setter Property='Background' Value='#D9FFFFFF'/>
+      <Setter Property='Foreground' Value='#1C1C1E'/>
+      <Setter Property='BorderThickness' Value='0'/>
+      <Setter Property='Cursor' Value='Hand'/>
+      <Setter Property='Focusable' Value='False'/>
+      <Setter Property='FontFamily' Value='Microsoft YaHei UI, Segoe UI'/>
+      <Setter Property='FontSize' Value='12'/>
+      <Setter Property='Template'>
+        <Setter.Value>
+          <ControlTemplate TargetType='Button'>
+            <Border x:Name='bd' Background='{TemplateBinding Background}' CornerRadius='15' Padding='{TemplateBinding Padding}'>
+              <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='False'/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property='IsMouseOver' Value='True'>
+                <Setter TargetName='bd' Property='Background' Value='#F2FFFFFF'/>
+              </Trigger>
+              <Trigger Property='IsPressed' Value='True'>
+                <Setter TargetName='bd' Property='Background' Value='#C7FFFFFF'/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key='CloseButton' TargetType='Button'>
+      <Setter Property='Width' Value='24'/>
+      <Setter Property='Height' Value='24'/>
+      <Setter Property='Margin' Value='6,0,2,0'/>
+      <Setter Property='Background' Value='Transparent'/>
+      <Setter Property='Foreground' Value='#3A3A3C'/>
+      <Setter Property='BorderThickness' Value='0'/>
+      <Setter Property='Cursor' Value='Hand'/>
+      <Setter Property='Focusable' Value='False'/>
+      <Setter Property='FontFamily' Value='Segoe MDL2 Assets'/>
+      <Setter Property='FontSize' Value='9'/>
+      <Setter Property='Template'>
+        <Setter.Value>
+          <ControlTemplate TargetType='Button'>
+            <Border x:Name='bd' Background='{TemplateBinding Background}' CornerRadius='16' Margin='2'>
+              <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='False'/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property='IsMouseOver' Value='True'>
+                <Setter TargetName='bd' Property='Background' Value='#FF453A'/>
+                <Setter Property='Foreground' Value='#FFFFFF'/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key='FullscreenButton' TargetType='Button'>
+      <Setter Property='Width' Value='24'/>
+      <Setter Property='Height' Value='24'/>
+      <Setter Property='Margin' Value='0,0,8,0'/>
+      <Setter Property='Background' Value='Transparent'/>
+      <Setter Property='Foreground' Value='#3A3A3C'/>
+      <Setter Property='BorderThickness' Value='0'/>
+      <Setter Property='Cursor' Value='Hand'/>
+      <Setter Property='Focusable' Value='False'/>
+      <Setter Property='FontFamily' Value='Segoe MDL2 Assets'/>
+      <Setter Property='FontSize' Value='10'/>
+      <Setter Property='Template'>
+        <Setter.Value>
+          <ControlTemplate TargetType='Button'>
+            <Border x:Name='bd' Background='{TemplateBinding Background}' CornerRadius='16' Margin='2'>
+              <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='False'/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property='IsMouseOver' Value='True'>
+                <Setter TargetName='bd' Property='Background' Value='#FFFFFF'/>
+                <Setter Property='Foreground' Value='#000000'/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Border.Resources>
+  <Grid>
+    <Image x:Name='GlassBg' Stretch='Fill' IsHitTestVisible='False'/>
+    <Border x:Name='GlassVeil' Background='#B0FFFFFF' IsHitTestVisible='False'/>
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition x:Name='HeaderRow' Height='52'/>
+        <RowDefinition Height='*'/>
+        <RowDefinition x:Name='FooterRow' Height='58'/>
+      </Grid.RowDefinitions>
+
+      <Border x:Name='Header' Grid.Row='0' Panel.ZIndex='10' Background='#33FFFFFF' BorderBrush='#1A000000' BorderThickness='0,0,0,1'>
+        <Grid Margin='18,0,12,0'>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width='*'/>
+            <ColumnDefinition Width='Auto'/>
+          </Grid.ColumnDefinitions>
+          <Grid Grid.Column='0' VerticalAlignment='Center'>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width='Auto'/>
+              <ColumnDefinition Width='*'/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column='0' Orientation='Horizontal' VerticalAlignment='Center'>
+              <Button x:Name='CloseBtn' Style='{StaticResource CloseButton}' Content='&#xE711;' Margin='0,0,4,0' VerticalAlignment='Center'/>
+              <Button x:Name='FullscreenBtn' Style='{StaticResource FullscreenButton}' Content='&#xE740;' VerticalAlignment='Center'/>
+            </StackPanel>
+            <StackPanel Grid.Column='1' VerticalAlignment='Center'>
+              <TextBlock x:Name='TitleText' Foreground='#1C1C1E' FontFamily='__FONT__' FontSize='13.5' TextTrimming='CharacterEllipsis' MaxWidth='240' HorizontalAlignment='Left'/>
+              <TextBlock x:Name='SubText' Foreground='#73737A' FontFamily='__FONT__' FontSize='11' Margin='0,2,0,0' Visibility='Collapsed'/>
+            </StackPanel>
+          </Grid>
+          <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+            <StackPanel x:Name='NormalButtons' Orientation='Horizontal'>
+              <Button x:Name='ZoomResetBtn' Style='{StaticResource TextButton}' Content='还原' Visibility='Collapsed' ToolTip='还原图片缩放'/><Button x:Name='TrimBtn' Style='{StaticResource IconButton}' Content='&#xE7A8;' ToolTip='裁剪视频'/>
+              <Button x:Name='RotateBtn' Style='{StaticResource IconButton}' ToolTip='旋转 90°（Shift 逆时针）'>
+              <TextBlock Text='&#xE7AD;' FontFamily='Segoe MDL2 Assets' FontSize='15' RenderTransformOrigin='0.5,0.5'>
+                <TextBlock.RenderTransform><ScaleTransform ScaleX='-1' ScaleY='1'/></TextBlock.RenderTransform>
+              </TextBlock>
+            </Button>
+              
+              <Button x:Name='OpenBtn' Style='{StaticResource TextButton}' Content='打开' ToolTip='用默认应用打开'/>
+            </StackPanel>
+            <StackPanel x:Name='TrimButtons' Orientation='Horizontal' Visibility='Collapsed'>
+              <Button x:Name='TrimResetBtn' Style='{StaticResource TextButton}' Content='复原' ToolTip='退出裁剪'/>
+              <Button x:Name='TrimDoneBtn' Style='{StaticResource TextButton}' Content='完成' FontWeight='Bold' ToolTip='完成裁剪'/>
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid x:Name='Stage' Grid.Row='1' ClipToBounds='True'>
+        <TextBlock x:Name='LoadingText' Text='加载中…' Foreground='#8E8E93' FontSize='13' HorizontalAlignment='Center' VerticalAlignment='Center' FontFamily='Microsoft YaHei UI'/>
+        <Viewbox x:Name='VideoBox' Stretch='Uniform'>
+          <MediaElement x:Name='Player' Stretch='Fill' Width='1920' Height='1080' LoadedBehavior='Manual' UnloadedBehavior='Manual' ScrubbingEnabled='True'/>
+        </Viewbox>
+        <Viewbox x:Name='ImageBox' Stretch='Uniform' Visibility='Collapsed'>
+          <Image x:Name='Pic' Stretch='Uniform'/>
+        </Viewbox>
+        <ScrollViewer x:Name='OfficeScroll' Visibility='Collapsed' VerticalScrollBarVisibility='Auto' HorizontalScrollBarVisibility='Auto'/>
+
+        <StackPanel x:Name='ErrorPanel' Visibility='Collapsed' HorizontalAlignment='Center' VerticalAlignment='Center'>
+          <TextBlock Text='无法预览' Foreground='#1C1C1E' FontSize='16' HorizontalAlignment='Center' FontFamily='__FONT__'/>
+          <TextBlock x:Name='ErrorDetail' Foreground='#73737A' FontSize='12' Margin='0,10,0,0' MaxWidth='560' TextWrapping='Wrap' TextAlignment='Center' FontFamily='__FONT__'/>
+        </StackPanel>
+      </Grid>
+
+      <Border x:Name='Footer' Grid.Row='2' Panel.ZIndex='10' Background='#33FFFFFF' BorderBrush='#1A000000' BorderThickness='0,1,0,0'>
+        <Grid Margin='14,0'>
+          <Grid x:Name='VideoControls'>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width='Auto'/>
+              <ColumnDefinition Width='Auto'/>
+              <ColumnDefinition Width='Auto'/>
+              <ColumnDefinition Width='*'/>
+              <ColumnDefinition Width='Auto'/>
+              <ColumnDefinition Width='Auto'/>
+            </Grid.ColumnDefinitions>
+            <Button x:Name='Back10Btn' Grid.Column='0' Style='{StaticResource IconButton}' Width='42' ToolTip='后退 10 秒'>
+              <Grid Width='26' Height='26'>
+                <Path Data='M 8,4.3 A 10,10 0 0 0 13,23 M 13,23 A 10,10 0 0 0 18,4.3' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Stroke='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' StrokeThickness='2' StrokeStartLineCap='Round' StrokeEndLineCap='Round'/>
+                <Path Data='M 16.9,2.3 L 16.9,6.3 L 11.2,4.3 Z M 16.6,3.7 L 18.5,3.7 L 18.5,4.9 L 16.6,4.9 Z' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Fill='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}'/>
+                <TextBlock Text='10' FontFamily='Segoe UI' FontSize='8' FontWeight='Bold' Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='0,1,0,0'/>
+              </Grid>
+            </Button>
+            <Button x:Name='PlayBtn' Grid.Column='1' Style='{StaticResource IconButton}' Width='42' ToolTip='播放 / 暂停'>
+              <Grid Width='26' Height='26'>
+                <Path x:Name='PlayGlyph' Data='M 8.2,4.6 L 20.2,13 L 8.2,21.4 Z' Fill='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}'/>
+              </Grid>
+            </Button>
+            <Button x:Name='Fwd10Btn' Grid.Column='2' Style='{StaticResource IconButton}' Width='42' ToolTip='前进 10 秒'>
+              <Grid Width='26' Height='26'>
+                <Path Data='M 8,4.3 A 10,10 0 0 0 13,23 M 13,23 A 10,10 0 0 0 18,4.3' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Stroke='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' StrokeThickness='2' StrokeStartLineCap='Round' StrokeEndLineCap='Round'/>
+                <Path Data='M 8.1,2.2 L 8.1,6.4 L 13.2,4.3 Z' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Fill='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}'/>
+                <TextBlock Text='10' FontFamily='Segoe UI' FontSize='8' FontWeight='Bold' Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='0,1,0,0'/>
+              </Grid>
+            </Button>
+            <Grid x:Name='ProgressHost' Grid.Column='3' Height='22' Margin='10,0' Background='Transparent' VerticalAlignment='Center'>
+              <Border x:Name='TrackBg' Height='4' CornerRadius='2' Background='#C7C7CC' VerticalAlignment='Center'/>
+              <Border x:Name='TrackFill' Height='4' CornerRadius='2' Background='#2C2C2E' HorizontalAlignment='Left' VerticalAlignment='Center' Width='0'/>
+              <Border x:Name='TrackThumb' Width='3' Height='14' CornerRadius='1.5' Background='#2C2C2E' HorizontalAlignment='Left' VerticalAlignment='Center'/>
+            </Grid>
+            <TextBlock x:Name='TimeText' Grid.Column='4' Foreground='#636366' FontFamily='Segoe UI' FontSize='12' FontWeight='Bold' VerticalAlignment='Center' Margin='0,0,8,0' Text='0:00 / 0:00'/>
+            <Button x:Name='MuteBtn' Grid.Column='5' Style='{StaticResource IconButton}' Content='&#xE767;' FontSize='13' ToolTip='音量'/>
+            <Popup x:Name='VolumePopup' PlacementTarget='{Binding ElementName=MuteBtn}' Placement='Top' StaysOpen='False' AllowsTransparency='True' PopupAnimation='Fade'>
+              <Border Background='#EDEDF2' CornerRadius='8' Padding='6,10' Margin='0,0,0,6'>
+                <StackPanel>
+
+                <Slider x:Name='VolumeSlider' Orientation='Vertical' Height='80' Width='20' Minimum='0' Maximum='1' Value='1' IsMoveToPointEnabled='True'>
+                  <Slider.Template>
+                    <ControlTemplate TargetType='Slider'>
+                      <Grid>
+                        <Border Width='4' CornerRadius='2' Background='#66000000' HorizontalAlignment='Center' VerticalAlignment='Stretch'/>
+                        <Track x:Name='PART_Track' Orientation='Vertical'>
+                          <Track.DecreaseRepeatButton>
+                            <RepeatButton Command='Slider.DecreaseLarge' Opacity='0' Focusable='False'/>
+                          </Track.DecreaseRepeatButton>
+                          <Track.IncreaseRepeatButton>
+                            <RepeatButton Command='Slider.IncreaseLarge' Opacity='0' Focusable='False'/>
+                          </Track.IncreaseRepeatButton>
+                          <Track.Thumb>
+                            <Thumb Width='12' Height='12'>
+                              <Thumb.Template>
+                                <ControlTemplate TargetType='Thumb'>
+                                  <Ellipse Fill='#3A3A3C' Width='12' Height='12'/>
+                                </ControlTemplate>
+                              </Thumb.Template>
+                            </Thumb>
+                          </Track.Thumb>
+                        </Track>
+                      </Grid>
+                    </ControlTemplate>
+                  </Slider.Template>
+                </Slider>
+                </StackPanel>
+              </Border>
+            </Popup>
+
+          </Grid>
+          <TextBlock x:Name='ImageInfo' Foreground='#636366' FontFamily='__FONT__' FontSize='12' VerticalAlignment='Center' Visibility='Collapsed'/>
+
+          <Grid x:Name='TrimPanel' Visibility='Collapsed' Background='#33FFFFFF'>
+            <Grid Margin='16,0'>
+              <Canvas x:Name='TrimCanvas' Background='Transparent' VerticalAlignment='Center' Height='40'>
+                <Image x:Name='TrimThumbs' Width='0' Height='40' Stretch='Fill' Canvas.Top='0'/>
+                <Border x:Name='TrimMaskLeft' Background='#70000000' Canvas.Top='0' Height='40'/>
+                <Border x:Name='TrimMaskRight' Background='#70000000' Canvas.Top='0' Height='40'/>
+                <Border x:Name='TrimTrackBg' Height='6' CornerRadius='3' Background='#D8D8DE' Canvas.Top='17' Opacity='0.35'/>
+                <Border x:Name='TrimSelection' Height='40' Background='Transparent' BorderBrush='#FCCB0A' BorderThickness='1.5' CornerRadius='3' Canvas.Top='0'/>
+                <Border x:Name='TrimStartHandle' Width='13' Height='40' Background='#FCCB0A' CornerRadius='2,4,4,2' Canvas.Top='0'>
+                  <StackPanel Orientation='Horizontal' HorizontalAlignment='Center' VerticalAlignment='Center'>
+                    <Border Width='2' Height='12' Background='#1A1A1A' CornerRadius='1' Margin='0,0,0.5,0'/>
+                    <Border Width='2' Height='12' Background='#1A1A1A' CornerRadius='1'/>
+                  </StackPanel>
+                </Border>
+                <Border x:Name='TrimEndHandle' Width='13' Height='40' Background='#FCCB0A' CornerRadius='4,2,2,4' Canvas.Top='0'>
+                  <StackPanel Orientation='Horizontal' HorizontalAlignment='Center' VerticalAlignment='Center'>
+                    <Border Width='2' Height='12' Background='#1A1A1A' CornerRadius='1' Margin='0,0,0.5,0'/>
+                    <Border Width='2' Height='12' Background='#1A1A1A' CornerRadius='1'/>
+                  </StackPanel>
+                </Border>
+              </Canvas>
+              <Border HorizontalAlignment='Center' VerticalAlignment='Top' Margin='0,-19,0,0' Background='#99000000' CornerRadius='5' Padding='8,2' IsHitTestVisible='False'>
+                <TextBlock x:Name='TrimRangeText' Foreground='#FFFFFF' FontFamily='__FONT__' FontSize='11' FontWeight='Bold'/>
+              </Border>
+            </Grid>
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <Canvas x:Name='BubbleLayer' IsHitTestVisible='False'>
+      <Border x:Name='TimeBubble' Visibility='Collapsed'>
+        <StackPanel>
+          <Border Background='#F5F5F9' BorderBrush='#C8C8CE' BorderThickness='1' CornerRadius='8' Padding='12,5'>
+            <TextBlock x:Name='BubbleText' Foreground='#1C1C1E' FontFamily='Segoe UI' FontSize='12' FontWeight='Bold' HorizontalAlignment='Center'/>
+          </Border>
+          <Path Data='M 0,0 L 8,0 L 4,5 Z' Fill='#F5F5F9' Stroke='#C8C8CE' StrokeThickness='1' HorizontalAlignment='Center' Margin='0,-1,0,0'/>
+        </StackPanel>
+      </Border>
+    </Canvas>
+  </Grid>
+</Border>";
+
+        public static string PreviewXaml
+        {
+            get { return Xaml; }
+        }
+
+        readonly List<VideoItem> items;
+        int index;
+        double angle;
+        bool isPlaying;
+        bool muted;
+        bool draggingProgress;
+        bool closing;
+        bool activatedOnce;
+        bool suppressDeactivate;
+        bool mediaOpened;
+        int openRetries;
+        bool isImage;
+        string defaultAppName = "默认应用";
+
+        MediaElement player;
+        Image pic;
+        Viewbox videoBox;
+        Viewbox imageBox;
+
+        StackPanel errorPanel;
+        TextBlock errorDetail;
+        TextBlock titleText;
+        TextBlock subText;
+        TextBlock timeText;
+        Border header;
+        RowDefinition headerRow;
+        Border footer;
+        Grid progressHost;
+        Border trackFill;
+        Border trackThumb;
+        Button playBtn;
+        System.Windows.Shapes.Path playGlyph;
+        Button muteBtn;
+        System.Windows.Controls.Primitives.Popup volumePopup;
+        Slider volumeSlider;
+
+        Button back10Btn;
+        Button fwd10Btn;
+        Button trimResetBtn;
+        Button trimDoneBtn;
+        Grid trimPanel;
+        StackPanel normalButtons;
+        StackPanel trimButtons;
+        Canvas trimCanvas;
+        Border trimTrackBg;
+        Border trimSelection;
+        Border trimStartHandle;
+        Border trimEndHandle;
+        TextBlock trimRangeText;
+        Image trimThumbs;
+        Image trimFramePreview;
+        Border trimMaskLeft;
+        Border trimMaskRight;
+        string trimThumbPath;
+        BitmapSource trimThumbCache;
+        bool trimMode;
+        bool trimWasPlaying;
+        double trimStart;
+        double trimEnd;
+        double trimTotal;
+        int trimDrag;
+        int lastTrimSeekTick;
+        double dragRatio = -1;
+        int lastProgressSeekTick;
+        RowDefinition footerRow;
+        FrameworkElement rootElement;
+        ScaleTransform contentScale;
+        Button trimBtn;
+        Button rotateBtn;
+
+        Button openBtn;
+        Button closeBtn;
+        Grid videoControls;
+        TextBlock imageInfo;
+        TextBlock loadingText;
+        Grid stage;
+        Image glassBg;
+        double imageZoom = 1;
+        TransformGroup imageTransform;
+        ScaleTransform imageZoomTransform;
+        TranslateTransform imagePanTransform;
+        bool draggingImage;
+        bool arrowRight;
+        bool arrowHolding;
+        int arrowDownTick;
+        DispatcherTimer arrowTimer;
+        Point imageDragStart;
+        Button zoomResetBtn;
+        Button fullscreenBtn;
+        Grid headerGrid;
+        bool isFullscreen;
+        int resizeEdges;
+        bool resizingWindow;
+        Point resizeStartScreen;
+        Rect resizeStartRect;
+        List<ShellContext.GridItem> gridItems;
+        IntPtr explorerWindow;
+        ScrollViewer officeScroll;
+        OfficePageViewer officeViewer;
+        Border glassVeil;
+        double officeScale = 1;
+        bool isOffice;
+        Rect savedWindowRect;
+        Canvas bubbleLayer;
+        Border timeBubble;
+        TextBlock bubbleText;
+        DispatcherTimer timer;
+        DispatcherTimer openWatchdog;
+        bool animated;
+        double startScale = 0.2;
+        double originX;
+        double originY;
+        double targetW;
+        double targetH;
+        double iconW;
+        double iconH;
+        double iconX;
+        double iconY;
+
+        public PreviewWindow(List<VideoItem> items, int startIndex)
+        {
+            explorerWindow = Native.GetForegroundWindow();
+            this.items = items;
+            index = Math.Max(0, Math.Min(items.Count - 1, startIndex));
+
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = false;
+            Topmost = true;
+            Background = Theme.IsDark
+                ? new SolidColorBrush(Color.FromRgb(0x1B, 0x1B, 0x1E))
+                : new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF7));
+            UseLayoutRounding = true;
+            Title = "快览";
+
+            Rect wa = SystemParameters.WorkArea;
+            double dpiScale = GetDpiScale();
+            int t0 = Environment.TickCount;
+
+            // Origin: the selected file's icon rectangle (fallback: the explorer window center).
+            Rect originRect = new Rect(wa.Left + wa.Width / 2 - 40, wa.Top + wa.Height / 2 - 30, 80, 60);
+            try
+            {
+                IntPtr fg = Native.GetForegroundWindow();
+                Rect? icon = ShellContext.GetSelectedItemBounds(fg);
+                Log.Write("t-uia " + (Environment.TickCount - t0));
+                if (icon.HasValue)
+                {
+                    Rect r = icon.Value;
+                    originRect = new Rect(r.X / dpiScale, r.Y / dpiScale, r.Width / dpiScale, r.Height / dpiScale);
+                }
+                else if (fg != IntPtr.Zero)
+                {
+                    Native.RECT wr;
+                    if (Native.GetWindowRect(fg, out wr) && wr.Right > wr.Left && wr.Bottom > wr.Top)
+                    {
+                        originRect = new Rect(wr.Left / dpiScale, wr.Top / dpiScale,
+                            (wr.Right - wr.Left) / dpiScale, (wr.Bottom - wr.Top) / dpiScale);
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            iconW = Math.Min(220, Math.Max(90, originRect.Width));
+            iconH = Math.Min(160, Math.Max(70, originRect.Height));
+            iconX = originRect.X + (originRect.Width - iconW) / 2;
+            iconY = originRect.Y + (originRect.Height - iconH) / 2;
+            originX = originRect.X + originRect.Width / 2;
+            originY = originRect.Y + originRect.Height / 2;
+
+            bool initialIsImage = AppInfo.IsImage(items[index].Path);
+            bool initialIsOffice = AppInfo.IsOffice(items[index].Path);
+            int mediaW, mediaH;
+            if (initialIsOffice)
+            {
+                mediaW = 860;
+                mediaH = 420;
+            }
+            else if (initialIsImage)
+            {
+                // Read only the container header (fast, even for RAW) so the window opens at the final size.
+                mediaW = 16;
+                mediaH = 9;
+                try
+                {
+                    BitmapDecoder header = BitmapDecoder.Create(new Uri(items[index].Path), BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                    if (header.Frames.Count > 0)
+                    {
+                        mediaW = header.Frames[0].PixelWidth;
+                        mediaH = header.Frames[0].PixelHeight;
+                    }
+                }
+                catch
+                {
+                    mediaW = 16;
+                    mediaH = 9;
+                }
+            }
+            else
+            {
+                ShellContext.GetMediaSize(items[index].Path, out mediaW, out mediaH);
+            }
+            if (mediaW <= 0 || mediaH <= 0)
+            {
+                mediaW = 16;
+                mediaH = 9;
+            }
+            Log.Write("t-media " + (Environment.TickCount - t0));
+            double[] target;
+            if (initialIsOffice && IsDocPagePath(items[index].Path))
+            {
+                Rect wa2 = SystemParameters.WorkArea;
+                double ah = Math.Min(wa2.Height * 0.92, 1200);
+                double aw = Math.Min(wa2.Width * 0.86, (ah - 58) * (794.0 / 1122.7));
+                target = new double[] { Math.Max(320, aw), Math.Max(240, ah) };
+            }
+            else
+            {
+                target = ComputeSize(wa, mediaW, mediaH, AppInfo.IsImage(items[index].Path) || initialIsOffice);
+            }
+            targetW = target[0];
+            targetH = target[1];
+
+            // The window frame is fixed at its final size; the content scales up from the icon inside it.
+            Width = targetW;
+            Height = targetH;
+            Left = wa.Left + (wa.Width - targetW) / 2;
+            Top = wa.Top + (wa.Height - targetH) / 2;
+            Opacity = 0;
+
+            Content = BuildUi(Theme.ApplyFont(Theme.Apply(Xaml)));
+            Log.Write("t-ui " + (Environment.TickCount - t0));
+            contentScale = new ScaleTransform(1, 1);
+            rootElement.Width = targetW;
+            rootElement.Height = targetH;
+            rootElement.RenderTransform = contentScale;
+            double ox = (originX - Left) / Math.Max(1, targetW);
+            double oy = (originY - Top) / Math.Max(1, targetH);
+            rootElement.RenderTransformOrigin = new Point(
+                Math.Max(0.01, Math.Min(0.99, ox)),
+                Math.Max(0.01, Math.Min(0.99, oy)));
+            startScale = Math.Max(0.10, Math.Min(1.0, iconW / Math.Max(1, targetW)));
+            contentScale.ScaleX = startScale;
+            contentScale.ScaleY = startScale;
+
+            BitmapSource glass = Glass.CaptureBlurred(wa);
+            Log.Write("t-glass " + (Environment.TickCount - t0));
+            if (glass != null) glassBg.Source = glass;
+
+            WireEvents();
+            titleText.Text = items[index].Name;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateTitleTooltip));
+            Log.Write("preview ready in " + (Environment.TickCount - t0) + "ms");
+
+            Loaded += delegate
+            {
+                Opacity = 0;
+                RunContentScaleAnimation(startScale, 1.0, 240, false);
+
+                DispatcherTimer kick = new DispatcherTimer(DispatcherPriority.Background);
+                kick.Interval = TimeSpan.FromMilliseconds(120);
+                kick.Tick += delegate
+                {
+                    kick.Stop();
+                    LoadItem(index);
+                };
+                kick.Start();
+                timer = new DispatcherTimer(DispatcherPriority.Background);
+                timer.Interval = TimeSpan.FromMilliseconds(100);
+                timer.Tick += delegate { UpdateProgress(); };
+                timer.Start();
+            };
+        }
+
+        void RunContentScaleAnimation(double from, double to, int durationMs, bool closeAfter)
+        {
+            int startTick = Environment.TickCount;
+            DispatcherTimer anim = new DispatcherTimer(DispatcherPriority.Render);
+            anim.Interval = TimeSpan.FromMilliseconds(15);
+            anim.Tick += delegate
+            {
+                double p = Math.Min(1.0, (Environment.TickCount - startTick) / (double)durationMs);
+                double e = closeAfter ? p * p : 1.0 - Math.Pow(1.0 - p, 3.0);
+                double s = from + (to - from) * e;
+                if (contentScale != null)
+                {
+                    contentScale.ScaleX = s;
+                    contentScale.ScaleY = s;
+                }
+                if (closeAfter) Opacity = 1 - 0.85 * e;
+                else Opacity = Math.Min(1.0, 0.15 + e * 1.35);
+                if (p >= 1.0)
+                {
+                    anim.Stop();
+                    if (contentScale != null)
+                    {
+                        contentScale.ScaleX = to;
+                        contentScale.ScaleY = to;
+                    }
+                    if (closeAfter)
+                    {
+                        try { Close(); } catch { }
+                    }
+                }
+            };
+            anim.Start();
+        }
+
+        static double[] ComputeSize(Rect wa, double contentW, double contentH, bool imageMode)
+        {
+            const double headerH = 52;
+            double footerH = imageMode ? 6 : 58;
+            double availW = wa.Width * 0.86;
+            double availH = wa.Height * 0.86 - headerH - footerH;
+            double scale = Math.Min(availW / contentW, availH / contentH);
+            if (scale > 1.0) scale = 1.0;
+            if (scale <= 0) return new double[] { 620, 360 };
+            double w = contentW * scale;
+            double h = contentH * scale + headerH + footerH;
+            w = Math.Max(w, 320);
+            h = Math.Max(h, 240);
+            return new double[] { Math.Min(w, wa.Width), Math.Min(h, wa.Height) };
+        }
+
+        static double[] GetOrigin(Rect wa)
+        {
+            try
+            {
+                IntPtr fg = Native.GetForegroundWindow();
+                Native.RECT r;
+                if (fg != IntPtr.Zero && Native.GetWindowRect(fg, out r) && r.Right > r.Left && r.Bottom > r.Top)
+                {
+                    double scale = GetDpiScale();
+                    double cx = ((r.Left + r.Right) / 2.0) / scale;
+                    double cy = ((r.Top + r.Bottom) / 2.0) / scale;
+                    if (cx > wa.Left && cx < wa.Right && cy > wa.Top && cy < wa.Bottom)
+                    {
+                        return new double[] { cx, cy };
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return new double[] { wa.Left + wa.Width / 2, wa.Top + wa.Height / 2 };
+        }
+
+        static double GetDpiScale()
+        {
+            try
+            {
+                uint dpi = Native.GetDpiForSystem();
+                if (dpi > 0) return dpi / 96.0;
+            }
+            catch
+            {
+            }
+            return 1.0;
+        }
+
+        UIElement BuildUi(string xaml)
+        {
+            object root = XamlReader.Parse(xaml);
+            FrameworkElement fe = root as FrameworkElement;
+            if (fe == null) throw new InvalidOperationException("bad ui");
+
+            player = (MediaElement)fe.FindName("Player");
+            pic = (Image)fe.FindName("Pic");
+            videoBox = (Viewbox)fe.FindName("VideoBox");
+            imageBox = (Viewbox)fe.FindName("ImageBox");
+            stage = (Grid)fe.FindName("Stage");
+            officeScroll = (ScrollViewer)fe.FindName("OfficeScroll");
+            glassVeil = (Border)fe.FindName("GlassVeil");
+            if (officeScroll != null)
+            {
+                officeScroll.SizeChanged += delegate
+                {
+                    if (officeScroll.Visibility == Visibility.Visible) FitOfficeContent();
+                };
+            }
+            errorPanel = (StackPanel)fe.FindName("ErrorPanel");
+            errorDetail = (TextBlock)fe.FindName("ErrorDetail");
+            titleText = (TextBlock)fe.FindName("TitleText");
+            subText = (TextBlock)fe.FindName("SubText");
+            timeText = (TextBlock)fe.FindName("TimeText");
+            header = (Border)fe.FindName("Header");
+            headerRow = (RowDefinition)fe.FindName("HeaderRow");
+            footer = (Border)fe.FindName("Footer");
+            progressHost = (Grid)fe.FindName("ProgressHost");
+            trackFill = (Border)fe.FindName("TrackFill");
+            trackThumb = (Border)fe.FindName("TrackThumb");
+            playBtn = (Button)fe.FindName("PlayBtn");
+            playGlyph = (System.Windows.Shapes.Path)fe.FindName("PlayGlyph");
+            muteBtn = (Button)fe.FindName("MuteBtn");
+            volumePopup = (System.Windows.Controls.Primitives.Popup)fe.FindName("VolumePopup");
+            volumeSlider = (Slider)fe.FindName("VolumeSlider");
+
+            if (volumeSlider != null)
+            {
+
+            }
+            if (volumeSlider != null)
+            {
+                volumeSlider.ValueChanged += delegate
+                {
+                    try
+                    {
+                        if (player != null) player.Volume = volumeSlider.Value;
+                    }
+                    catch { }
+
+                    UpdateMuteGlyph();
+                };
+            }
+            back10Btn = (Button)fe.FindName("Back10Btn");
+            fwd10Btn = (Button)fe.FindName("Fwd10Btn");
+            normalButtons = (StackPanel)fe.FindName("NormalButtons");
+            trimButtons = (StackPanel)fe.FindName("TrimButtons");
+            trimPanel = (Grid)fe.FindName("TrimPanel");
+            trimCanvas = (Canvas)fe.FindName("TrimCanvas");
+            trimTrackBg = (Border)fe.FindName("TrimTrackBg");
+            trimSelection = (Border)fe.FindName("TrimSelection");
+            trimStartHandle = (Border)fe.FindName("TrimStartHandle");
+            trimEndHandle = (Border)fe.FindName("TrimEndHandle");
+            trimRangeText = (TextBlock)fe.FindName("TrimRangeText");
+            trimThumbs = (Image)fe.FindName("TrimThumbs");
+            trimFramePreview = (Image)fe.FindName("TrimFramePreview");
+            trimMaskLeft = (Border)fe.FindName("TrimMaskLeft");
+            trimMaskRight = (Border)fe.FindName("TrimMaskRight");
+            trimResetBtn = (Button)fe.FindName("TrimResetBtn");
+            trimDoneBtn = (Button)fe.FindName("TrimDoneBtn");
+            footerRow = (RowDefinition)fe.FindName("FooterRow");
+            rootElement = fe;
+            trimBtn = (Button)fe.FindName("TrimBtn");
+            rotateBtn = (Button)fe.FindName("RotateBtn");
+
+            openBtn = (Button)fe.FindName("OpenBtn");
+            closeBtn = (Button)fe.FindName("CloseBtn");
+            videoControls = (Grid)fe.FindName("VideoControls");
+            imageInfo = (TextBlock)fe.FindName("ImageInfo");
+            zoomResetBtn = (Button)fe.FindName("ZoomResetBtn");
+            fullscreenBtn = (Button)fe.FindName("FullscreenBtn");
+            if (fullscreenBtn != null) fullscreenBtn.Click += delegate { ToggleFullscreen(); };
+            loadingText = (TextBlock)fe.FindName("LoadingText");
+            glassBg = (Image)fe.FindName("GlassBg");
+            stage = (Grid)fe.FindName("Stage");
+            officeScroll = (ScrollViewer)fe.FindName("OfficeScroll");
+            glassVeil = (Border)fe.FindName("GlassVeil");
+            if (officeScroll != null)
+            {
+                officeScroll.SizeChanged += delegate
+                {
+                    if (officeScroll.Visibility == Visibility.Visible) FitOfficeContent();
+                };
+            }
+            bubbleLayer = (Canvas)fe.FindName("BubbleLayer");
+            timeBubble = (Border)fe.FindName("TimeBubble");
+            bubbleText = (TextBlock)fe.FindName("BubbleText");
+            return (UIElement)root;
+        }
+
+        void WireEvents()
+        {
+            header.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                if (e.ButtonState != MouseButtonState.Pressed) return;
+                DependencyObject src = e.OriginalSource as DependencyObject;
+                while (src != null && src != header)
+                {
+                    if (src is Button) return;
+                    src = VisualTreeHelper.GetParent(src);
+                }
+                try { DragMove(); } catch { }
+            };
+            stage.MouseLeftButtonUp += delegate { if (!isImage) TogglePlay(); };
+
+            closeBtn.Click += delegate { RequestClose(); };
+            trimBtn.Click += delegate { OnTrimClick(); };
+            rotateBtn.Click += delegate { Rotate(90); };
+            rotateBtn.MouseRightButtonUp += delegate { e_RightRotate(); };
+
+            openBtn.Click += delegate { AppInfo.OpenWithDefault(items[index].Path); };
+            playBtn.Click += delegate { TogglePlay(); };
+            muteBtn.Click += delegate { ToggleMute(); };
+
+            if (volumePopup != null)
+            {
+                muteBtn.MouseEnter += delegate { volumePopup.IsOpen = true; };
+                DispatcherTimer hoverPoll = new DispatcherTimer();
+                hoverPoll.Interval = TimeSpan.FromMilliseconds(180);
+                hoverPoll.Tick += delegate
+                {
+                    if (!volumePopup.IsOpen) return;
+                    Native.POINT cursor;
+                    Native.GetCursorPos(out cursor);
+                    bool overButton = HitTestElement(muteBtn, cursor.X, cursor.Y);
+                    Border pb = volumePopup.Child as Border;
+                    bool overPopup = HitTestElement(pb, cursor.X, cursor.Y);
+                    if (!overButton && !overPopup) volumePopup.IsOpen = false;
+                };
+                hoverPoll.Start();
+            }
+            back10Btn.Click += delegate { SeekBy(-10); };
+            fwd10Btn.Click += delegate { SeekBy(10); };
+            trimResetBtn.Click += delegate { ExitTrimMode(); };
+            trimDoneBtn.Click += delegate { OnTrimDone(); };
+            trimCanvas.MouseLeftButtonDown += OnTrimMouseDown;
+            trimCanvas.MouseMove += OnTrimMouseMove;
+            trimCanvas.MouseLeftButtonUp += OnTrimMouseUp;
+            trimCanvas.SizeChanged += delegate { if (trimMode) UpdateTrimLayout(); };
+
+            progressHost.PreviewMouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                if (isImage) return;
+                draggingProgress = true;
+                progressHost.CaptureMouse();
+                SeekFromMouse(e);
+            };
+            progressHost.PreviewMouseMove += delegate(object s, MouseEventArgs e)
+            {
+                if (draggingProgress) SeekFromMouse(e);
+            };
+            progressHost.PreviewMouseLeftButtonUp += delegate
+            {
+                draggingProgress = false;
+                progressHost.ReleaseMouseCapture();
+                HideBubble();
+                if (dragRatio >= 0 && player.NaturalDuration.HasTimeSpan)
+                {
+                    try
+                    {
+                        player.Position = TimeSpan.FromMilliseconds(player.NaturalDuration.TimeSpan.TotalMilliseconds * dragRatio);
+                    }
+                    catch { }
+                }
+                dragRatio = -1;
+            };
+
+
+            if (pic != null)
+            {
+                imageZoomTransform = new ScaleTransform(1, 1);
+                imagePanTransform = new TranslateTransform(0, 0);
+                imageTransform = new TransformGroup();
+                imageTransform.Children.Add(imageZoomTransform);
+                imageTransform.Children.Add(imagePanTransform);
+                pic.RenderTransformOrigin = new Point(0.5, 0.5);
+                pic.RenderTransform = imageTransform;
+            }
+            PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
+            {
+                if (!isImage) return;
+                ApplyImageZoom(e.Delta > 0 ? 1.12 : 1.0 / 1.12);
+                e.Handled = true;
+            };
+            if (zoomResetBtn != null)
+            {
+                zoomResetBtn.Click += delegate
+                {
+                    imageZoom = 1;
+                    if (imageZoomTransform != null)
+                    {
+                        imageZoomTransform.ScaleX = 1;
+                        imageZoomTransform.ScaleY = 1;
+                    }
+                    if (imagePanTransform != null)
+                    {
+                        imagePanTransform.X = 0;
+                        imagePanTransform.Y = 0;
+                    }
+                    zoomResetBtn.Visibility = Visibility.Collapsed;
+                };
+            }
+            if (stage != null)
+            {
+                stage.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+                {
+                    if (!isImage) return;
+                    draggingImage = true;
+                    imageDragStart = e.GetPosition(stage);
+                    stage.Cursor = HandCursor.Open;
+                    stage.CaptureMouse();
+                    e.Handled = true;
+                };
+                stage.MouseMove += delegate(object s, MouseEventArgs e)
+                {
+                    if (!draggingImage || imagePanTransform == null) return;
+                    Point p = e.GetPosition(stage);
+                    imagePanTransform.X += (p.X - imageDragStart.X) * 2.2;
+                    imagePanTransform.Y += (p.Y - imageDragStart.Y) * 2.2;
+                    double maxPanX = Math.Max(0, (pic.ActualWidth * imageZoom - stage.ActualWidth) / 2);
+                    double maxPanY = Math.Max(0, (pic.ActualHeight * imageZoom - stage.ActualHeight) / 2);
+                    imagePanTransform.X = Math.Max(-maxPanX, Math.Min(maxPanX, imagePanTransform.X));
+                    imagePanTransform.Y = Math.Max(-maxPanY, Math.Min(maxPanY, imagePanTransform.Y));
+                    imageDragStart = p;
+                };
+                stage.MouseLeftButtonUp += delegate
+                {
+                    if (!draggingImage) return;
+                    draggingImage = false;
+                    stage.Cursor = Cursors.Arrow;
+                    stage.ReleaseMouseCapture();
+                };
+
+                stage.IsManipulationEnabled = true;
+                stage.ManipulationDelta += delegate(object s, ManipulationDeltaEventArgs e)
+                {
+                    if (!isImage) return;
+                    double sx = e.DeltaManipulation.Scale.X;
+                    if (Math.Abs(sx - 1.0) > 0.0001) ApplyImageZoom(sx);
+                    e.Handled = true;
+                };
+            }
+
+            PreviewKeyDown += OnPreviewKeyDown;
+
+            player.MediaOpened += OnMediaOpened;
+            player.MediaFailed += OnMediaFailed;
+            player.MediaEnded += OnMediaEnded;
+
+            Closed += delegate
+            {
+                if (timer != null) timer.Stop();
+                if (openWatchdog != null) openWatchdog.Stop();
+                try { player.Close(); } catch { }
+                if (LegacyPreview.Current != null) { try { LegacyPreview.Current.UnloadPreview(); } catch { } LegacyPreview.Current = null; }
+                if (!isImage && angle != 0) SaveRotationToFile();
+            };
+
+            Activated += delegate { activatedOnce = true; };
+            Deactivated += delegate
+            {
+                if (!activatedOnce || closing || suppressDeactivate || trimMode) return;
+                // Only close when the pointer actually left the window (click outside); stray
+                // focus changes with the mouse still inside should not dismiss the preview.
+                try
+                {
+                    Native.POINT cursor;
+                    Native.GetCursorPos(out cursor);
+                    Point tl = PointToScreen(new Point(0, 0));
+                    Point br = PointToScreen(new Point(ActualWidth, ActualHeight));
+                    bool inside = cursor.X >= tl.X && cursor.X <= br.X && cursor.Y >= tl.Y && cursor.Y <= br.Y;
+                    if (inside) return;
+                    // Clicking another file in the source Explorer window keeps the preview
+                    // open; the selection poll will switch it to the new file.
+                    if (explorerWindow != IntPtr.Zero && Native.GetForegroundWindow() == explorerWindow) return;
+                }
+                catch
+                {
+                }
+                RequestClose();
+            };
+
+            MouseMove += delegate(object s, MouseEventArgs e)
+            {
+                if (!isFullscreen) return;
+                Point p = e.GetPosition(this);
+                FadeBar(header, p.Y < 72);
+                FadeBar(footer, p.Y > ActualHeight - 96);
+            };
+
+            SourceInitialized += delegate
+            {
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                int pref = Native.DWMWCP_ROUND;
+                try { Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int)); } catch { }
+                int dark = 1;
+                try { Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int)); } catch { }
+                IntPtr ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE);
+                Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, (IntPtr)(ex.ToInt64() | Native.WS_EX_TOOLWINDOW));
+
+            };
+
+            // Keep the content filling the window when the user drags an edge to resize it.
+            SizeChanged += delegate
+            {
+                if (rootElement != null && ActualWidth > 0 && ActualHeight > 0)
+                {
+                    rootElement.Width = ActualWidth;
+                    rootElement.Height = ActualHeight;
+                }
+            };
+
+            PreviewMouseMove += OnWindowMouseMove;
+            PreviewMouseLeftButtonDown += OnWindowMouseDown;
+            PreviewMouseLeftButtonUp += OnWindowMouseUp;
+
+            MouseWheel += delegate(object s, MouseWheelEventArgs e)
+            {
+                if (isImage) return;
+                double v = player.Volume + (e.Delta > 0 ? 0.05 : -0.05);
+                player.Volume = Math.Max(0, Math.Min(1, v));
+                player.IsMuted = false;
+                muted = false;
+                UpdateMuteGlyph();
+            };
+        }
+
+        int GetResizeEdges(Point p)
+        {
+            const double t = 6;
+            int edges = 0;
+            if (p.X <= t) edges |= 1;
+            if (p.X >= ActualWidth - t) edges |= 2;
+            if (p.Y <= t) edges |= 4;
+            if (p.Y >= ActualHeight - t) edges |= 8;
+            return edges;
+        }
+
+        void UpdateResizeCursor(int edges)
+        {
+            if (edges == 0)
+            {
+                if (Cursor != null && !isOffice) Cursor = null;
+                return;
+            }
+            bool l = (edges & 1) != 0, r = (edges & 2) != 0, tp = (edges & 4) != 0, b = (edges & 8) != 0;
+            if ((l || r) && (tp || b))
+            {
+                Cursor = (l && tp) || (r && b) ? Cursors.SizeNWSE : Cursors.SizeNESW;
+            }
+            else if (l || r) Cursor = Cursors.SizeWE;
+            else Cursor = Cursors.SizeNS;
+        }
+
+        void OnWindowMouseMove(object sender, MouseEventArgs e)
+        {
+            if (isFullscreen) return;
+            if (resizingWindow)
+            {
+                Point cur = PointToScreen(e.GetPosition(this));
+                double dpi = GetDpiScale();
+                double dx = (cur.X - resizeStartScreen.X) / dpi;
+                double dy = (cur.Y - resizeStartScreen.Y) / dpi;
+                double l = resizeStartRect.Left, t = resizeStartRect.Top;
+                double w = resizeStartRect.Width, h = resizeStartRect.Height;
+                if ((resizeEdges & 1) != 0) { l = resizeStartRect.Left + dx; w = resizeStartRect.Width - dx; }
+                if ((resizeEdges & 2) != 0) { w = resizeStartRect.Width + dx; }
+                if ((resizeEdges & 4) != 0) { t = resizeStartRect.Top + dy; h = resizeStartRect.Height - dy; }
+                if ((resizeEdges & 8) != 0) { h = resizeStartRect.Height + dy; }
+                if (w < 360) { w = 360; if ((resizeEdges & 1) != 0) l = resizeStartRect.Left + resizeStartRect.Width - 360; }
+                if (h < 260) { h = 260; if ((resizeEdges & 4) != 0) t = resizeStartRect.Top + resizeStartRect.Height - 260; }
+                Left = l; Top = t; Width = w; Height = h;
+                e.Handled = true;
+                return;
+            }
+            if (e.OriginalSource is Button) { return; }
+            UpdateResizeCursor(GetResizeEdges(e.GetPosition(this)));
+        }
+
+        void OnWindowMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (isFullscreen) return;
+            resizeEdges = GetResizeEdges(e.GetPosition(this));
+            if (resizeEdges == 0) return;
+            resizingWindow = true;
+            resizeStartScreen = PointToScreen(e.GetPosition(this));
+            resizeStartRect = new Rect(Left, Top, Width, Height);
+            CaptureMouse();
+            e.Handled = true;
+        }
+
+        void OnWindowMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!resizingWindow) return;
+            resizingWindow = false;
+            ReleaseMouseCapture();
+            Cursor = null;
+            e.Handled = true;
+        }
+
+        void e_RightRotate()
+        {
+            Rotate(-90);
+        }
+
+        void OnPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (isOffice && officeViewer != null)
+            {
+                try
+                {
+                    if (e.Key == Key.PageDown || e.Key == Key.Right || e.Key == Key.Down)
+                    {
+                        e.Handled = true;
+                        officeViewer.NextPage();
+                        return;
+                    }
+                    if (e.Key == Key.PageUp || e.Key == Key.Left || e.Key == Key.Up)
+                    {
+                        e.Handled = true;
+                        officeViewer.PreviousPage();
+                        return;
+                    }
+                }
+                catch
+                {
+                }
+            }
+            if (e.Key != Key.Space && e.Key != Key.Escape) Log.Write("key: " + e.Key + " repeat=" + e.IsRepeat);
+            switch (e.Key)
+            {
+                case Key.Escape:
+                    e.Handled = true;
+                    if (isFullscreen) { ToggleFullscreen(); break; }
+                    RequestClose();
+                    break;
+                case Key.Space:
+                    e.Handled = true;
+                    RequestClose();
+                    break;
+                case Key.R:
+                    e.Handled = true;
+                    Rotate((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -90 : 90);
+                    break;
+                case Key.Left:
+                    e.Handled = true;
+                    if (isImage) NavigateGrid(-1, 0); else SeekBy(-10);
+                    break;
+                case Key.Right:
+                    e.Handled = true;
+                    if (isImage) NavigateGrid(1, 0); else SeekBy(10);
+                    break;
+                case Key.Up:
+                    if (isImage) { e.Handled = true; NavigateGrid(0, -1); break; }
+                    e.Handled = true;
+                    player.Volume = Math.Min(1, player.Volume + 0.1);
+                    player.IsMuted = false;
+                    muted = false;
+                    UpdateMuteGlyph();
+                    break;
+                case Key.Down:
+                    if (isImage) { e.Handled = true; NavigateGrid(0, 1); break; }
+                    e.Handled = true;
+                    player.Volume = Math.Max(0, player.Volume - 0.1);
+                    player.IsMuted = false;
+                    muted = false;
+                    UpdateMuteGlyph();
+                    break;
+                case Key.M:
+                    if (isImage) break;
+                    e.Handled = true;
+                    ToggleMute();
+                    break;
+
+            }
+        }
+
+        void BeginArrowHold(bool right)
+        {
+            arrowRight = right;
+            arrowDownTick = Environment.TickCount;
+            arrowHolding = false;
+            if (arrowTimer != null) arrowTimer.Stop();
+            arrowTimer = new DispatcherTimer(DispatcherPriority.Normal);
+            arrowTimer.Interval = TimeSpan.FromMilliseconds(110);
+            arrowTimer.Tick += delegate
+            {
+                if (Keyboard.IsKeyDown(arrowRight ? Key.Right : Key.Left))
+                {
+                    if (!arrowHolding && Environment.TickCount - arrowDownTick > 280)
+                    {
+                        arrowHolding = true;
+                        if (arrowRight)
+                        {
+                            try { player.SpeedRatio = 2.0; player.Play(); isPlaying = true; UpdatePlayGlyph(); } catch { }
+                        }
+                        Log.Write("arrow hold: start " + (arrowRight ? "ff" : "rew") + " 2x");
+                    }
+                    if (arrowHolding && !arrowRight)
+                    {
+                        SeekBy(-0.22);
+                    }
+                }
+                else
+                {
+                    arrowTimer.Stop();
+                    if (arrowHolding)
+                    {
+                        arrowHolding = false;
+                        try { player.SpeedRatio = 1.0; } catch { }
+                        Log.Write("arrow hold: stop");
+                    }
+                    else if (Environment.TickCount - arrowDownTick < 280)
+                    {
+                        SeekBy(arrowRight ? 10 : -10);
+                    }
+                }
+            };
+            arrowTimer.Start();
+        }
+
+        void Step(int delta)
+        {
+            if (items.Count <= 1) return;
+            int next = (index + delta + items.Count) % items.Count;
+            LoadItem(next);
+        }
+
+        void LoadItem(int i)
+        {
+            index = i;
+            VideoItem item = items[index];
+            isImage = AppInfo.IsImage(item.Path);
+            isOffice = AppInfo.IsOffice(item.Path);
+            if (isImage && gridItems == null && items.Count == 1)
+            {
+                SetupImageGrid();
+                item = items[index];
+                isImage = AppInfo.IsImage(item.Path);
+            }
+            angle = 0;
+            ApplyRotation();
+
+            mediaOpened = false;
+            openRetries = 0;
+            try { player.Stop(); } catch { }
+            try { player.Close(); } catch { }
+
+            errorPanel.Visibility = Visibility.Collapsed;
+            pic.Source = null;
+
+            if (isOffice)
+                LoadOffice(item);
+            else if (isImage)
+                LoadImage(item);
+            else
+                LoadVideo(item);
+
+            UpdateHeader();
+            UpdateChrome();
+        }
+
+        void LoadVideo(VideoItem item)
+        {
+            footerRow.Height = new GridLength(58);
+            officeViewer = null;
+            officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+            officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            officeScroll.Visibility = Visibility.Collapsed;
+            officeScroll.Background = Brushes.Transparent;
+            loadingText.Visibility = Visibility.Visible;
+            videoBox.Visibility = Visibility.Visible;
+            imageBox.Visibility = Visibility.Collapsed;
+            videoControls.Visibility = Visibility.Visible;
+            imageInfo.Visibility = Visibility.Collapsed;
+            trimBtn.Visibility = Visibility.Visible;
+            playBtn.Visibility = Visibility.Visible;
+            muteBtn.Visibility = Visibility.Visible;
+
+            player.Source = new Uri(item.Path);
+            player.Position = TimeSpan.Zero;
+            isPlaying = true;
+            UpdatePlayGlyph();
+            if (IsLoaded)
+            {
+                player.Play();
+                Log.Write("LoadVideo play: " + item.Path);
+                StartOpenWatchdog();
+            }
+        }
+
+        void SetupImageGrid()
+        {
+            if (gridItems != null || items.Count != 1) return;
+            try
+            {
+                string current = items[0].Path;
+                string folder = System.IO.Path.GetDirectoryName(current);
+                List<ShellContext.GridItem> grid = ShellContext.GetFolderImages(folder, Native.GetForegroundWindow());
+                if (grid.Count < 2) return;
+                int cur = -1;
+                for (int i = 0; i < grid.Count; i++)
+                {
+                    if (string.Equals(grid[i].Path, current, StringComparison.OrdinalIgnoreCase)) { cur = i; break; }
+                }
+                if (cur < 0) return;
+                gridItems = grid;
+                items.Clear();
+                foreach (ShellContext.GridItem g in grid) items.Add(new VideoItem(g.Path));
+                index = cur;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("SetupImageGrid failed: " + ex.Message);
+            }
+        }
+
+        public bool IsImageMode
+        {
+            get { return isImage; }
+        }
+
+        public IntPtr ExplorerWindow
+        {
+            get { return explorerWindow; }
+        }
+
+        /// <summary>Paths currently shown in the preview (one when navigating an image grid).</summary>
+        public List<string> PreviewedPaths
+        {
+            get
+            {
+                List<string> list = new List<string>();
+                if (gridItems != null && index >= 0 && index < gridItems.Count)
+                {
+                    list.Add(gridItems[index].Path);
+                    return list;
+                }
+                foreach (VideoItem it in items) list.Add(it.Path);
+                return list;
+            }
+        }
+
+        /// <summary>Switch this preview to another Explorer selection without closing it.</summary>
+        public void Retarget(List<VideoItem> newItems)
+        {
+            if (newItems == null || newItems.Count == 0) return;
+            items.Clear();
+            foreach (VideoItem it in newItems) items.Add(it);
+            index = 0;
+            gridItems = null;
+            LoadItem(0);
+        }
+
+        public void NavigateArrow(int dx, int dy)
+        {
+            if (isImage) NavigateGrid(dx, dy);
+        }
+
+        void NavigateGrid(int dx, int dy)
+        {
+            if (gridItems == null || !isImage) return;
+            if (index < 0 || index >= gridItems.Count) return;
+            ShellContext.GridItem cur = gridItems[index];
+            ShellContext.GridItem target = null;
+            foreach (ShellContext.GridItem g in gridItems)
+            {
+                if (dx != 0 && g.Row == cur.Row && g.Col == cur.Col + dx) { target = g; break; }
+                if (dy != 0 && g.Col == cur.Col && g.Row == cur.Row + dy) { target = g; break; }
+            }
+            if (target == null) return;
+            int idx = gridItems.IndexOf(target);
+            if (idx >= 0)
+            {
+                LoadItem(idx);
+                try { ShellContext.SelectInExplorer(explorerWindow, gridItems[idx].Path); } catch { }
+            }
+        }
+
+        static bool IsDocPagePath(string path)
+        {
+            string ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+            return ext == ".docx" || ext == ".pdf";
+        }
+
+        void GetDocumentWindowSize(out double w, out double h)
+        {
+            Rect wa = SystemParameters.WorkArea;
+            w = Math.Min(wa.Width * 0.86, 780);
+            h = Math.Min(wa.Height * 0.88, 1000);
+            if (w < 320) w = 320;
+            if (h < 240) h = 240;
+        }
+
+        void ApplyTargetSize(double w, double h)
+        {
+            if (w <= 0 || h <= 0) return;
+            try
+            {
+                targetW = w;
+                targetH = h;
+                Width = w;
+                Height = h;
+                Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - w) / 2;
+                Top = SystemParameters.WorkArea.Top + (SystemParameters.WorkArea.Height - h) / 2;
+                if (rootElement != null)
+                {
+                    rootElement.Width = w;
+                    rootElement.Height = h;
+                }
+                if (contentScale != null)
+                {
+                    contentScale.ScaleX = 1;
+                    contentScale.ScaleY = 1;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("ApplyTargetSize failed: " + ex.Message);
+            }
+        }
+
+        void FitOfficeContent()
+        {
+            try
+            {
+                if (officeScroll == null) return;
+                if (officeScroll.Content is OfficePageViewer) return;
+                FrameworkElement fe = officeScroll.Content as FrameworkElement;
+                if (fe == null) return;
+                double natural = fe.Width;
+                if (double.IsNaN(natural) || natural <= 0) return;
+                double avail = officeScroll.ActualWidth;
+                if (avail <= 4) avail = Width - 2;
+                if (officeScroll.ComputedVerticalScrollBarVisibility == Visibility.Visible)
+                {
+                    avail -= SystemParameters.VerticalScrollBarWidth;
+                }
+                avail -= 2;
+                double s = avail / natural;
+                if (s > 3.0) s = 3.0;
+                if (s <= 0.05) return;
+                if (Math.Abs(s - officeScale) < 0.004) return;
+                officeScale = s;
+                fe.LayoutTransform = new ScaleTransform(s, s);
+            }
+            catch
+            {
+            }
+        }
+
+        void SetOfficeChrome(bool office)
+        {
+            if (header == null || footer == null) return;
+            if (office)
+            {
+                SolidColorBrush frost = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x2C, 0x2C, 0x2E) : Color.FromRgb(0xF2, 0xF2, 0xF7));
+                header.Background = frost;
+                footer.Background = frost;
+            }
+            else
+            {
+                Color c = Theme.IsDark ? Color.FromArgb(0x26, 0x00, 0x00, 0x00) : Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF);
+                header.Background = new SolidColorBrush(c);
+                footer.Background = new SolidColorBrush(c);
+            }
+        }
+
+        bool BackdropIsDark()
+        {
+            try
+            {
+                BitmapSource src = glassBg != null ? glassBg.Source as BitmapSource : null;
+                if (src == null || src.PixelWidth <= 0) return Theme.IsDark;
+                FormatConvertedBitmap conv = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+                double sx = 24.0 / conv.PixelWidth;
+                double sy = 24.0 / conv.PixelHeight;
+                TransformedBitmap small = new TransformedBitmap(conv, new ScaleTransform(sx, sy));
+                int w = small.PixelWidth, h = small.PixelHeight;
+                byte[] px = new byte[w * h * 4];
+                small.CopyPixels(px, w * 4, 0);
+                double sum = 0;
+                for (int i = 0; i + 3 < px.Length; i += 4)
+                {
+                    double l = (0.299 * px[i + 2] + 0.587 * px[i + 1] + 0.114 * px[i]) / 255.0;
+                    sum += l;
+                }
+                return sum / (w * h) < 0.5;
+            }
+            catch
+            {
+                return Theme.IsDark;
+            }
+        }
+
+        void LoadOffice(VideoItem item)
+        {
+            footerRow.Height = new GridLength(6);
+            loadingText.Visibility = Visibility.Collapsed;
+            videoBox.Visibility = Visibility.Collapsed;
+            imageBox.Visibility = Visibility.Collapsed;
+            videoControls.Visibility = Visibility.Collapsed;
+            imageInfo.Visibility = Visibility.Collapsed;
+            trimBtn.Visibility = Visibility.Collapsed;
+            playBtn.Visibility = Visibility.Collapsed;
+            muteBtn.Visibility = Visibility.Collapsed;
+            officeScroll.Visibility = Visibility.Visible;
+            officeScroll.Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
+            SetOfficeChrome(true);
+            string officeExt = System.IO.Path.GetExtension(item.Path).ToLowerInvariant();
+            bool legacyOffice = (officeExt == ".doc" || officeExt == ".xls" || officeExt == ".ppt");
+            try
+            {
+                if (LegacyPreview.Current != null && !legacyOffice)
+                {
+                    try { LegacyPreview.Current.UnloadPreview(); } catch { }
+                    LegacyPreview.Current = null;
+                }
+                // Office documents render on a white page (Word/Excel/PowerPoint layout),
+                // always with dark ink for readability.
+                officeScroll.Content = OfficePreview.Build(item.Path, false);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("office load failed: " + ex.Message);
+                officeScroll.Content = null;
+            }
+
+            officeViewer = officeScroll.Content as OfficePageViewer;
+            if (officeViewer != null)
+            {
+                officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            }
+            else if (officeScroll.Content is LegacyPreviewHost)
+            {
+                officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            }
+            else
+            {
+                officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+                officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                officeScale = 1;
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FitOfficeContent));
+            }
+            if (officeViewer != null)
+            {
+                Rect wa3 = SystemParameters.WorkArea;
+                double winH = Math.Min(wa3.Height * 0.92, 1200);
+                double aspect = officeViewer.PageWidthValue / officeViewer.PageHeightValue;
+                double winW = Math.Min(wa3.Width * 0.86, (winH - 58) * aspect);
+                ApplyTargetSize(Math.Max(320, winW), Math.Max(240, winH));
+            }
+            else if (officeScroll.Content is LegacyPreviewHost)
+            {
+                Rect wa4 = SystemParameters.WorkArea;
+                string lx = System.IO.Path.GetExtension(item.Path).ToLowerInvariant();
+                double w, h;
+                if (lx == ".ppt")
+                {
+                    w = Math.Min(wa4.Width * 0.86, 1100);
+                    h = Math.Min(wa4.Height * 0.92, w * 9.0 / 16.0 + 58);
+                }
+                else if (lx == ".xls")
+                {
+                    w = Math.Min(wa4.Width * 0.86, 1000);
+                    h = Math.Min(wa4.Height * 0.92, w * 0.62 + 58);
+                }
+                else
+                {
+                    // Word's preview handler renders the page at 100%; give it the full page
+                    // width plus its scrollbar so no horizontal scrollbar is needed.
+                    h = Math.Min(wa4.Height * 0.92, 1200);
+                    w = Math.Min(wa4.Width * 0.86, 794.0 + 24);
+                }
+                ApplyTargetSize(Math.Max(320, w), Math.Max(240, h));
+            }
+            else
+            {
+                AdjustWindowSize(860, 368);
+            }
+            imageInfo.Text = "";
+        }
+
+        void LoadImage(VideoItem item)
+        {
+            footerRow.Height = new GridLength(6);
+            officeViewer = null;
+            officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+            officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            officeScroll.Visibility = Visibility.Collapsed;
+            officeScroll.Background = Brushes.Transparent;
+            SetOfficeChrome(false);
+            loadingText.Visibility = Visibility.Collapsed;
+            videoBox.Visibility = Visibility.Collapsed;
+            imageBox.Visibility = Visibility.Visible;
+            videoControls.Visibility = Visibility.Collapsed;
+            imageInfo.Visibility = Visibility.Collapsed;
+            trimBtn.Visibility = Visibility.Collapsed;
+            playBtn.Visibility = Visibility.Collapsed;
+            muteBtn.Visibility = Visibility.Collapsed;
+
+            pic.Source = null;
+            string imagePath = item.Path;
+            string imageName = item.Name;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                int loadStart = Environment.TickCount;
+                BitmapImage bmp = null;
+                string error = null;
+                try
+                {
+                    bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.UriSource = new Uri(imagePath);
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.DecodePixelWidth = 2560;
+                    bmp.EndInit();
+                    bmp.Freeze();
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                }
+
+                // RAW / unsupported formats: let ffmpeg decode a frame, then load that PNG.
+                if (bmp == null)
+                {
+                    string tempPng = null;
+                    try
+                    {
+                        string ffmpeg = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "ffmpeg.exe");
+                        if (System.IO.File.Exists(ffmpeg))
+                        {
+                            tempPng = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ql_raw_" + Guid.NewGuid().ToString("N") + ".png");
+                            string args = string.Format("-y -hide_banner -loglevel error -i \"{0}\" -frames:v 1 -vf \"scale=2560:-1\" \"{1}\"", imagePath, tempPng);
+                            RunProcess(ffmpeg, args);
+                            if (System.IO.File.Exists(tempPng))
+                            {
+                                bmp = new BitmapImage();
+                                bmp.BeginInit();
+                                bmp.UriSource = new Uri(tempPng);
+                                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                                bmp.EndInit();
+                                bmp.Freeze();
+                                error = null;
+                            }
+                        }
+                    }
+                    catch
+                    {
+                    }
+                    finally
+                    {
+                        try { if (tempPng != null && System.IO.File.Exists(tempPng)) System.IO.File.Delete(tempPng); } catch { }
+                    }
+                }
+                int elapsed = Environment.TickCount - loadStart;
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (!isImage) return;
+                    if (bmp == null)
+                    {
+                        Log.Write("image load failed: " + error);
+                        imageBox.Visibility = Visibility.Collapsed;
+                        errorPanel.Visibility = Visibility.Visible;
+                        errorDetail.Text = imageName + "\n\n这个图片格式无法解码（WPF 不支持 webp 等格式时会出现）。";
+                        imageInfo.Text = "";
+                        return;
+                    }
+                    Log.Write("t-image " + elapsed);
+                    pic.Source = bmp;
+                    pic.Width = bmp.PixelWidth;
+                    pic.Height = bmp.PixelHeight;
+                    AdjustWindowSize(bmp.PixelWidth, bmp.PixelHeight);
+                    long size = 0;
+                    try { size = new FileInfo(imagePath).Length; } catch { }
+                    imageInfo.Text = bmp.PixelWidth + " × " + bmp.PixelHeight + "   ·   " + AppInfo.FormatSize(size);
+                }));
+            });
+        }
+
+        void AdjustWindowSize(double contentW, double contentH)
+        {
+            if (contentW <= 0 || contentH <= 0) return;
+            try
+            {
+                double[] t = ComputeSize(SystemParameters.WorkArea, contentW, contentH, isImage);
+                if (Math.Abs(t[0] - targetW) < 4 && Math.Abs(t[1] - targetH) < 4) return;
+                targetW = t[0];
+                targetH = t[1];
+                Width = targetW;
+                Height = targetH;
+                Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - targetW) / 2;
+                Top = SystemParameters.WorkArea.Top + (SystemParameters.WorkArea.Height - targetH) / 2;
+                if (rootElement != null)
+                {
+                    rootElement.Width = targetW;
+                    rootElement.Height = targetH;
+                }
+                if (contentScale != null)
+                {
+                    contentScale.ScaleX = 1;
+                    contentScale.ScaleY = 1;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("AdjustWindowSize failed: " + ex.Message);
+            }
+        }
+
+        void UpdateChrome()
+        {
+            defaultAppName = AppInfo.GetDefaultAppName(items[index].Path);
+            openBtn.Content = "用 " + defaultAppName + " 打开";
+            openBtn.ToolTip = "用默认应用（" + defaultAppName + "）打开";
+        }
+
+        void UpdateHeader()
+        {
+            if (items.Count == 0) return;
+            VideoItem item = items[index];
+            titleText.Text = item.Name;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateTitleTooltip));
+            string meta;
+            if (items.Count > 1) meta = string.Format("{0} / {1}", index + 1, items.Count);
+            else meta = "空格关闭";
+
+            if (!isImage && !isOffice)
+            {
+                TimeSpan dur = TimeSpan.Zero;
+                try { if (player.NaturalDuration.HasTimeSpan) dur = player.NaturalDuration.TimeSpan; } catch { }
+                string res = player.NaturalVideoWidth > 0
+                    ? player.NaturalVideoWidth + " × " + player.NaturalVideoHeight
+                    : "";
+                if (!string.IsNullOrEmpty(res)) meta += "   ·   " + res;
+                if (dur > TimeSpan.Zero) meta += "   ·   " + FormatDuration(dur);
+            }
+            subText.Text = meta;
+        }
+
+        void OnMediaOpened(object sender, RoutedEventArgs e)
+        {
+            mediaOpened = true;
+            loadingText.Visibility = Visibility.Collapsed;
+            if (openWatchdog != null) openWatchdog.Stop();
+            Log.Write("MediaOpened: " + (items.Count > index ? items[index].Name : "?") + " " + player.NaturalVideoWidth + "x" + player.NaturalVideoHeight);
+            errorPanel.Visibility = Visibility.Collapsed;
+            videoBox.Visibility = Visibility.Visible;
+            int w = player.NaturalVideoWidth;
+            int h = player.NaturalVideoHeight;
+            if (w > 0 && h > 0)
+            {
+                player.Width = w;
+                player.Height = h;
+                double a = ((angle % 360) + 360) % 360;
+                if (a == 90 || a == 270) { int t = w; w = h; h = t; }
+                AdjustWindowSize(w, h);
+            }
+            UpdateHeader();
+            UpdateProgress();
+            if (isPlaying)
+            {
+                player.Play();
+            }
+        }
+
+        void OnMediaFailed(object sender, ExceptionRoutedEventArgs e)
+        {
+            if (openWatchdog != null) openWatchdog.Stop();
+            loadingText.Visibility = Visibility.Collapsed;
+            Log.Write("MediaFailed for " + (items.Count > index ? items[index].Path : "?") + " : " + (e.ErrorException == null ? "?" : e.ErrorException.Message));
+            videoBox.Visibility = Visibility.Collapsed;
+            errorPanel.Visibility = Visibility.Visible;
+            string name = items.Count > index ? items[index].Name : "";
+            errorDetail.Text = name + "\n\n系统缺少能解码这个视频的组件。装一个 HEVC 视频扩展（Microsoft Store 搜 HEVC）或 AV1 扩展后重试；用 H.264 编码的 MP4 一般可以直接播放。";
+            isPlaying = false;
+            UpdatePlayGlyph();
+            UpdateHeader();
+        }
+
+        void OnMediaEnded(object sender, RoutedEventArgs e)
+        {
+            Log.Write("MediaEnded at pos=" + player.Position + " durationKnown=" + player.NaturalDuration.HasTimeSpan);
+            bool noDuration = !(player.NaturalDuration.HasTimeSpan && player.NaturalDuration.TimeSpan.TotalSeconds > 0.5);
+            isPlaying = false;
+            UpdatePlayGlyph();
+            UpdateProgress();
+            if (noDuration)
+            {
+                subText.Text = "时长不可读（片段可能不完整，只能显示首帧）";
+            }
+        }
+
+        void StartOpenWatchdog()
+        {
+            if (openWatchdog == null)
+            {
+                openWatchdog = new DispatcherTimer(DispatcherPriority.Background);
+                openWatchdog.Interval = TimeSpan.FromMilliseconds(3000);
+                openWatchdog.Tick += OnOpenWatchdog;
+            }
+            openWatchdog.Stop();
+            openWatchdog.Start();
+        }
+
+        void OnOpenWatchdog(object sender, EventArgs e)
+        {
+            openWatchdog.Stop();
+            if (mediaOpened || closing || isImage) return;
+            if (openRetries >= 5)
+            {
+                Log.Write("media never opened, giving up");
+                return;
+            }
+            openRetries++;
+            Log.Write("media open timeout, retry " + openRetries);
+            try { player.Stop(); } catch { }
+            try { player.Close(); } catch { }
+            player.Source = new Uri(items[index].Path);
+            player.Position = TimeSpan.Zero;
+            player.Play();
+            StartOpenWatchdog();
+        }
+
+        void TogglePlay()
+        {
+            if (isImage || player.Source == null) return;
+            if (isPlaying)
+            {
+                player.Pause();
+                isPlaying = false;
+            }
+            else
+            {
+                bool ended = player.NaturalDuration.HasTimeSpan && player.Position >= player.NaturalDuration.TimeSpan;
+                if (ended) player.Position = TimeSpan.Zero;
+                player.Play();
+                isPlaying = true;
+            }
+            UpdatePlayGlyph();
+        }
+
+        void ToggleMute()
+        {
+            muted = !muted;
+            player.IsMuted = muted;
+            UpdateMuteGlyph();
+        }
+
+        void ApplyImageZoom(double factor)
+        {
+            if (imageZoomTransform == null || factor <= 0) return;
+            imageZoom = Math.Max(0.2, Math.Min(6.0, imageZoom * factor));
+            imageZoomTransform.ScaleX = imageZoom;
+            imageZoomTransform.ScaleY = imageZoom;
+            if (zoomResetBtn != null)
+            {
+                zoomResetBtn.Visibility = imageZoom > 1.01 ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        void UpdatePlayGlyph()
+        {
+            if (playGlyph == null) return;
+            playGlyph.Data = Geometry.Parse(isPlaying
+                ? "M 8,5 L 11.2,5 L 11.2,21 L 8,21 Z M 14.8,5 L 18,5 L 18,21 L 14.8,21 Z"
+                : "M 8.2,4.6 L 20.2,13 L 8.2,21.4 Z");
+        }
+
+        void UpdateMuteGlyph()
+        {
+            muteBtn.Content = (muted || player.Volume <= 0.001) ? "\uE74F" : "\uE767";
+        }
+
+        void Rotate(double delta)
+        {
+            SetRotation(angle + delta);
+        }
+
+        public void SetRotation(double degrees)
+        {
+            angle = degrees % 360;
+            if (angle < 0) angle += 360;
+            ApplyRotation();
+        }
+
+        void ApplyRotation()
+        {
+            RotateTransform rt = null;
+            if (isImage)
+            {
+                rt = pic.LayoutTransform as RotateTransform;
+                if (rt == null) { rt = new RotateTransform(angle); pic.LayoutTransform = rt; }
+                else rt.Angle = angle;
+            }
+            else
+            {
+                rt = player.LayoutTransform as RotateTransform;
+                if (rt == null) { rt = new RotateTransform(angle); player.LayoutTransform = rt; }
+                else rt.Angle = angle;
+            }
+
+            // Refit the window to the rotated aspect ratio so there is no empty band on the sides.
+            try
+            {
+                if (isImage)
+                {
+                    int iw = 0, ih = 0;
+                    BitmapSource bs = pic != null ? pic.Source as BitmapSource : null;
+                    if (bs != null) { iw = bs.PixelWidth; ih = bs.PixelHeight; }
+                    if (iw > 0 && ih > 0)
+                    {
+                        double a = ((angle % 360) + 360) % 360;
+                        if (a == 90 || a == 270) { int t = iw; iw = ih; ih = t; }
+                        AdjustWindowSize(iw, ih);
+                    }
+                }
+                else
+                {
+                    int vw = 0, vh = 0;
+                    try { vw = player.NaturalVideoWidth; vh = player.NaturalVideoHeight; } catch { }
+                    if (vw > 0 && vh > 0)
+                    {
+                        double a = ((angle % 360) + 360) % 360;
+                        if (a == 90 || a == 270) { int t = vw; vw = vh; vh = t; }
+                        AdjustWindowSize(vw, vh);
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        void AnimateWindowTo(double left, double top, double width, double height, int ms)
+        {
+            double sl = Left, st = Top, sw = Width, sh = Height;
+            int start = Environment.TickCount;
+            DispatcherTimer anim = new DispatcherTimer(DispatcherPriority.Render);
+            anim.Interval = TimeSpan.FromMilliseconds(15);
+            anim.Tick += delegate
+            {
+                double p = Math.Min(1.0, (Environment.TickCount - start) / (double)ms);
+                double e = p * p * (3.0 - 2.0 * p);
+                if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+                Left = sl + (left - sl) * e;
+                Top = st + (top - st) * e;
+                Width = sw + (width - sw) * e;
+                Height = sh + (height - sh) * e;
+                if (rootElement != null)
+                {
+                    rootElement.Width = Width;
+                    rootElement.Height = Height;
+                }
+                if (p >= 1.0) anim.Stop();
+            };
+            anim.Start();
+        }
+
+        void FadeBar(UIElement el, bool show)
+        {
+            if (el == null) return;
+            double target = show ? 1.0 : 0.0;
+            if (Math.Abs(el.Opacity - target) < 0.01) return;
+            DoubleAnimation fade = new DoubleAnimation(el.Opacity, target, TimeSpan.FromMilliseconds(160));
+            el.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+
+        void ToggleFullscreen()
+        {
+            if (rootElement == null) return;
+            try
+            {
+                if (!isFullscreen)
+                {
+                    savedWindowRect = new Rect(Left, Top, Width, Height);
+                    WindowState = WindowState.Normal;
+                    Left = 0;
+                    Top = 0;
+                    Width = SystemParameters.PrimaryScreenWidth;
+                    Height = SystemParameters.PrimaryScreenHeight;
+                    Topmost = true;
+                    AnimateWindowTo(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight, 320);
+                    if (header != null)
+                    {
+                        Grid.SetRow(header, 1);
+                        header.VerticalAlignment = VerticalAlignment.Top;
+                        header.Visibility = Visibility.Visible;
+                        header.Opacity = 0;
+                        header.Height = 40;
+                        header.Background = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x2C, 0x2C, 0x2E) : Color.FromRgb(0xF2, 0xF2, 0xF7));
+                    }
+                    if (footer != null)
+                    {
+                        Grid.SetRow(footer, 1);
+                        footer.VerticalAlignment = VerticalAlignment.Bottom;
+                        footer.Visibility = Visibility.Visible;
+                        footer.Opacity = 0;
+                        footer.Height = 40;
+                        footer.Background = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x2C, 0x2C, 0x2E) : Color.FromRgb(0xF2, 0xF2, 0xF7));
+                    }
+                    if (stage != null)
+                    {
+                        Grid.SetRow(stage, 0);
+                        Grid.SetRowSpan(stage, 3);
+                    }
+                    if (headerRow != null) headerRow.Height = new GridLength(0);
+                    if (footerRow != null) footerRow.Height = new GridLength(0);
+                }
+                else
+                {
+                    Left = savedWindowRect.X;
+                    Top = savedWindowRect.Y;
+                    Width = savedWindowRect.Width;
+                    Height = savedWindowRect.Height;
+                    AnimateWindowTo(savedWindowRect.X, savedWindowRect.Y, savedWindowRect.Width, savedWindowRect.Height, 320);
+                    if (header != null)
+                    {
+                        Grid.SetRow(header, 0);
+                        header.VerticalAlignment = VerticalAlignment.Stretch;
+                        header.BeginAnimation(UIElement.OpacityProperty, null);
+                        header.Visibility = Visibility.Visible;
+                        header.Opacity = 1;
+                        header.Height = double.NaN;
+                        header.Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+                    }
+                    if (footer != null)
+                    {
+                        Grid.SetRow(footer, 2);
+                        footer.VerticalAlignment = VerticalAlignment.Stretch;
+                        footer.BeginAnimation(UIElement.OpacityProperty, null);
+                        footer.Visibility = Visibility.Visible;
+                        footer.Opacity = 1;
+                        footer.Height = double.NaN;
+                        footer.Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+                    }
+                    if (stage != null)
+                    {
+                        Grid.SetRow(stage, 1);
+                        Grid.SetRowSpan(stage, 1);
+                    }
+                    if (headerRow != null) headerRow.Height = new GridLength(52);
+                    if (footerRow != null) footerRow.Height = new GridLength(58);
+                }
+                isFullscreen = !isFullscreen;
+                rootElement.Width = Width;
+                rootElement.Height = Height;
+                if (contentScale != null)
+                {
+                    contentScale.ScaleX = 1;
+                    contentScale.ScaleY = 1;
+                }
+                if (fullscreenBtn != null) fullscreenBtn.Content = isFullscreen ? "\uE73F" : "\uE740";
+            }
+            catch (Exception ex)
+            {
+                Log.Write("fullscreen toggle failed: " + ex.Message);
+            }
+        }
+
+        void SeekBy(double seconds)
+        {
+            if (isImage || !player.NaturalDuration.HasTimeSpan) return;
+            double total = player.NaturalDuration.TimeSpan.TotalSeconds;
+            if (total <= 0) return;
+            double pos = player.Position.TotalSeconds + seconds;
+            player.Position = TimeSpan.FromSeconds(Math.Max(0, Math.Min(total, pos)));
+            UpdateProgress();
+        }
+
+        void UpdateTitleTooltip()
+        {
+            if (titleText == null) return;
+            double available = titleText.ActualWidth;
+            if (available <= 0 || string.IsNullOrEmpty(titleText.Text))
+            {
+                titleText.ToolTip = null;
+                return;
+            }
+            try
+            {
+                System.Windows.Media.FormattedText ft = new System.Windows.Media.FormattedText(
+                    titleText.Text,
+                    System.Globalization.CultureInfo.CurrentCulture,
+                    FlowDirection.LeftToRight,
+                    new Typeface(titleText.FontFamily, titleText.FontStyle, titleText.FontWeight, titleText.FontStretch),
+                    titleText.FontSize,
+                    Brushes.Black,
+                    1.0);
+                titleText.ToolTip = ft.WidthIncludingTrailingWhitespace > available + 4 ? titleText.Text : null;
+            }
+            catch
+            {
+                titleText.ToolTip = titleText.Text;
+            }
+        }
+
+        bool HitTestElement(FrameworkElement el, int x, int y)
+        {
+            if (el == null || !el.IsVisible) return false;
+            try
+            {
+                Point tl = el.PointToScreen(new Point(0, 0));
+                Point br = el.PointToScreen(new Point(el.ActualWidth, el.ActualHeight));
+                return x >= tl.X && x <= br.X && y >= tl.Y && y <= br.Y;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        void SeekFromMouse(MouseEventArgs e)
+        {
+            if (isImage || !player.NaturalDuration.HasTimeSpan) return;
+            double total = player.NaturalDuration.TimeSpan.TotalMilliseconds;
+            if (total <= 0) return;
+            double width = progressHost.ActualWidth;
+            if (width <= 0) return;
+            double x = e.GetPosition(progressHost).X;
+            double ratio = Math.Max(0, Math.Min(1, x / width));
+
+            // The thumb follows the cursor immediately; the video seek itself is throttled because
+            // MediaElement repositioning can take hundreds of ms on 4K files.
+            dragRatio = ratio;
+            UpdateProgressBar(ratio);
+            timeText.Text = FormatDuration(TimeSpan.FromMilliseconds(total * ratio)) + " / " + FormatDuration(TimeSpan.FromMilliseconds(total));
+            ShowBubble(ratio, total);
+
+            int now = Environment.TickCount;
+            if (now - lastProgressSeekTick >= 140)
+            {
+                lastProgressSeekTick = now;
+                player.Position = TimeSpan.FromMilliseconds(total * ratio);
+            }
+        }
+
+        void ShowBubble(double ratio, double totalMs)
+        {
+            if (timeBubble == null || progressHost == null || rootElement == null) return;
+            bubbleText.Text = FormatBubble(TimeSpan.FromMilliseconds(totalMs * ratio));
+            timeBubble.Visibility = Visibility.Visible;
+            timeBubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double bw = timeBubble.DesiredSize.Width;
+            double bh = timeBubble.DesiredSize.Height;
+            try
+            {
+                Point p = progressHost.TranslatePoint(new Point(progressHost.ActualWidth * ratio, 0), rootElement);
+                double left = Math.Max(2, Math.Min(rootElement.ActualWidth - bw - 2, p.X - bw / 2));
+                double top = Math.Max(2, p.Y - bh - 4);
+                Canvas.SetLeft(timeBubble, left);
+                Canvas.SetTop(timeBubble, top);
+            }
+            catch
+            {
+            }
+        }
+
+        void HideBubble()
+        {
+            if (timeBubble != null) timeBubble.Visibility = Visibility.Collapsed;
+        }
+
+        static string FormatBubble(TimeSpan t)
+        {
+            return string.Format("{0:00}:{1:00}.{2:00}", (int)t.TotalMinutes, t.Seconds, t.Milliseconds / 10);
+        }
+
+        void UpdateProgressBar(double ratio)
+        {
+            double width = progressHost.ActualWidth;
+            trackFill.Width = width * ratio;
+            trackThumb.Margin = new Thickness(Math.Max(0, width * ratio - 1.5), 0, 0, 0);
+        }
+
+        void UpdateProgress()
+        {
+            if (player == null || isImage) return;
+            double total = 0;
+            try { if (player.NaturalDuration.HasTimeSpan) total = player.NaturalDuration.TimeSpan.TotalMilliseconds; } catch { }
+            double pos = 0;
+            try { pos = player.Position.TotalMilliseconds; } catch { }
+            if (!draggingProgress)
+            {
+                double ratio = total > 0 ? Math.Max(0, Math.Min(1, pos / total)) : 0;
+                UpdateProgressBar(ratio);
+            }
+            else if (dragRatio >= 0)
+            {
+                UpdateProgressBar(dragRatio);
+                pos = total * dragRatio;
+            }
+            timeText.Text = FormatDuration(TimeSpan.FromMilliseconds(pos)) + " / " + FormatDuration(TimeSpan.FromMilliseconds(total));
+        }
+
+        static string FormatDuration(TimeSpan t)
+        {
+            if (t.TotalHours >= 1)
+            {
+                return string.Format("{0}:{1:00}:{2:00}", (int)t.TotalHours, t.Minutes, t.Seconds);
+            }
+            return string.Format("{0}:{1:00}", t.Minutes, t.Seconds);
+        }
+
+
+        void OnTrimClick()
+        {
+            EnterTrimMode();
+        }
+
+        public void BeginTrim()
+        {
+            EnterTrimMode();
+        }
+
+        void EnterTrimMode()
+        {
+            if (isImage) return;
+            TimeSpan dur = TimeSpan.Zero;
+            try { if (player.NaturalDuration.HasTimeSpan) dur = player.NaturalDuration.TimeSpan; } catch { }
+            if (dur.TotalSeconds < 2)
+            {
+                Log.Write("trim: no duration yet, ignored");
+                return;
+            }
+
+            trimMode = true;
+            trimTotal = dur.TotalSeconds;
+            trimStart = 0;
+            trimEnd = trimTotal;
+            trimDrag = 0;
+            trimWasPlaying = isPlaying;
+            try { player.Pause(); } catch { }
+            isPlaying = false;
+            UpdatePlayGlyph();
+            normalButtons.Visibility = Visibility.Collapsed;
+            trimButtons.Visibility = Visibility.Visible;
+            videoControls.Visibility = Visibility.Collapsed;
+            trimPanel.Visibility = Visibility.Visible;
+            StartTrimThumbnails(items[index].Path);
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate { UpdateTrimLayout(); }));
+        }
+
+        void ExitTrimMode()
+        {
+            if (!trimMode) return;
+            trimMode = false;
+            trimDrag = 0;
+            HideBubble();
+            HideFramePreview();
+            normalButtons.Visibility = Visibility.Visible;
+            trimButtons.Visibility = Visibility.Collapsed;
+            videoControls.Visibility = Visibility.Visible;
+            trimPanel.Visibility = Visibility.Collapsed;
+            if (trimWasPlaying)
+            {
+                try { player.Play(); } catch { }
+                isPlaying = true;
+                UpdatePlayGlyph();
+            }
+        }
+
+        void StartTrimThumbnails(string path)
+        {
+            if (trimThumbCache != null && trimThumbPath == path)
+            {
+                if (trimThumbs != null) trimThumbs.Source = trimThumbCache;
+                return;
+            }
+            string p = path;
+            System.Threading.Thread t = new System.Threading.Thread(delegate()
+            {
+                Log.Write("trim thumbs start: " + p);
+                BitmapSource strip = Filmstrip.Build(p, 12, 200);
+                Log.Write("trim thumbs result: " + (strip == null ? "null" : strip.PixelWidth + "x" + strip.PixelHeight));
+                if (strip == null) return;
+                Dispatcher.BeginInvoke(new Action(delegate()
+                {
+                    trimThumbCache = strip;
+                    trimThumbPath = p;
+                    if (trimThumbs != null) trimThumbs.Source = strip;
+                    Log.Write("trim thumbs set to image");
+                }));
+            });
+            t.SetApartmentState(System.Threading.ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        static BitmapSource BuildFilmstrip(string path, int count, int height)
+        {
+            MediaPlayer mp = new MediaPlayer();
+            System.Threading.ManualResetEvent opened = new System.Threading.ManualResetEvent(false);
+            bool failed = false;
+            mp.MediaOpened += delegate { opened.Set(); };
+            mp.MediaFailed += delegate { failed = true; opened.Set(); };
+            try { mp.Open(new Uri(path)); }
+            catch { return null; }
+            if (!opened.WaitOne(8000)) { try { mp.Close(); } catch { } return null; }
+            if (failed) { try { mp.Close(); } catch { } return null; }
+
+            TimeSpan dur = TimeSpan.Zero;
+            try { if (mp.NaturalDuration.HasTimeSpan) dur = mp.NaturalDuration.TimeSpan; } catch { }
+            if (dur.TotalSeconds < 1) { try { mp.Close(); } catch { } return null; }
+
+            int tw = Math.Max(64, height * 16 / 9);
+            DrawingVisual dv = new DrawingVisual();
+            using (DrawingContext dc = dv.RenderOpen())
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    double sec = dur.TotalSeconds * (i + 0.5) / count;
+                    try
+                    {
+                        mp.Position = TimeSpan.FromSeconds(sec);
+                        mp.Play();
+                        System.Threading.Thread.Sleep(160);
+                        dc.DrawVideo(mp, new Rect(i * tw, 0, tw, height));
+                        mp.Pause();
+                    }
+                    catch { }
+                }
+            }
+
+            RenderTargetBitmap rtb = new RenderTargetBitmap(count * tw, height, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(dv);
+            rtb.Freeze();
+            try { mp.Close(); } catch { }
+            return rtb;
+        }
+
+        void UpdateTrimLayout()
+        {
+            if (!trimMode || trimCanvas == null) return;
+            double w = Math.Max(1, trimCanvas.ActualWidth);
+            if (w <= 1) return;
+            double total = Math.Max(0.1, trimTotal);
+            double sx = Math.Max(0, Math.Min(w, trimStart / total * w));
+            double ex = Math.Max(0, Math.Min(w, trimEnd / total * w));
+            if (ex < sx + 4) ex = sx + 4;
+
+            Canvas.SetLeft(trimTrackBg, 0);
+            trimTrackBg.Width = w;
+            if (trimThumbs != null)
+            {
+                trimThumbs.Width = w;
+            }
+            Canvas.SetLeft(trimMaskLeft, 0);
+            trimMaskLeft.Width = Math.Max(0, sx);
+            Canvas.SetLeft(trimMaskRight, ex);
+            trimMaskRight.Width = Math.Max(0, w - ex);
+            Canvas.SetLeft(trimSelection, sx);
+            trimSelection.Width = Math.Max(4, ex - sx);
+            Canvas.SetLeft(trimStartHandle, Math.Max(0, sx - 6.5));
+            Canvas.SetLeft(trimEndHandle, Math.Min(w - 13, ex - 6.5));
+            trimRangeText.Text = "选中 " + FormatDuration(TimeSpan.FromSeconds(trimEnd - trimStart));
+        }
+
+        void OnTrimMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!trimMode) return;
+            double x = e.GetPosition(trimCanvas).X;
+            double w = Math.Max(1, trimCanvas.ActualWidth);
+            double total = Math.Max(0.1, trimTotal);
+            double sx = trimStart / total * w;
+            double ex = trimEnd / total * w;
+
+            if (Math.Abs(x - sx) <= 10) trimDrag = 1;
+            else if (Math.Abs(x - ex) <= 10) trimDrag = 2;
+            else
+            {
+                // click inside the track: seek to that frame
+                trimDrag = 0;
+                try { player.Position = TimeSpan.FromSeconds(Math.Max(0, Math.Min(trimTotal, x / w * total))); } catch { }
+                return;
+            }
+            trimCanvas.CaptureMouse();
+            e.Handled = true;
+        }
+
+        void OnTrimMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!trimMode || trimDrag == 0 || e.LeftButton != MouseButtonState.Pressed) return;
+            double w = Math.Max(1, trimCanvas.ActualWidth);
+            double total = Math.Max(0.1, trimTotal);
+            double t = Math.Max(0, Math.Min(total, e.GetPosition(trimCanvas).X / w * total));
+            if (trimDrag == 1)
+            {
+                trimStart = Math.Min(t, trimEnd - 0.5);
+                if (trimStart < 0) trimStart = 0;
+            }
+            else if (trimDrag == 2)
+            {
+                trimEnd = Math.Max(t, trimStart + 0.5);
+                if (trimEnd > total) trimEnd = total;
+            }
+            UpdateTrimLayout();
+
+            // Seeking a MediaElement is expensive (especially 4K); throttle scrubbing to ~8 fps.
+            int now = Environment.TickCount;
+            if (now - lastTrimSeekTick >= 60)
+            {
+                lastTrimSeekTick = now;
+                try { player.Position = TimeSpan.FromSeconds(trimDrag == 1 ? trimStart : trimEnd); } catch { }
+            }
+
+            double x2 = (trimDrag == 1 ? trimStart : trimEnd) / total * w;
+            ShowTrimBubble(x2, trimDrag == 1 ? trimStart : trimEnd);
+            ShowFramePreview(trimDrag == 1 ? trimStart : trimEnd);
+        }
+
+        void ShowFramePreview(double seconds)
+        {
+            if (trimFramePreview == null || trimThumbCache == null || trimTotal <= 0) return;
+            int count = 12;
+            int fw = trimThumbCache.PixelWidth / count;
+            int fh = trimThumbCache.PixelHeight;
+            if (fw <= 0 || fh <= 0) return;
+            int idx = (int)Math.Floor(seconds / trimTotal * count);
+            if (idx < 0) idx = 0;
+            if (idx >= count) idx = count - 1;
+            CroppedBitmap cb = new CroppedBitmap(trimThumbCache, new Int32Rect(idx * fw, 0, fw, fh));
+            cb.Freeze();
+            trimFramePreview.Source = cb;
+            trimFramePreview.Visibility = Visibility.Visible;
+        }
+
+        void HideFramePreview()
+        {
+            if (trimFramePreview != null) trimFramePreview.Visibility = Visibility.Collapsed;
+        }
+
+        void ShowTrimBubble(double canvasX, double seconds)
+        {
+            if (timeBubble == null || trimCanvas == null || rootElement == null) return;
+            bubbleText.Text = FormatBubble(TimeSpan.FromSeconds(seconds));
+            timeBubble.Visibility = Visibility.Visible;
+            timeBubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double bw = timeBubble.DesiredSize.Width;
+            double bh = timeBubble.DesiredSize.Height;
+            try
+            {
+                Point p = trimCanvas.TranslatePoint(new Point(canvasX, 0), rootElement);
+                double left = Math.Max(2, Math.Min(rootElement.ActualWidth - bw - 2, p.X - bw / 2));
+                double top = Math.Max(2, p.Y - bh - 8);
+                Canvas.SetLeft(timeBubble, left);
+                Canvas.SetTop(timeBubble, top);
+            }
+            catch
+            {
+            }
+        }
+
+        void OnTrimMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (trimDrag != 0)
+            {
+                // final precise seek when the drag ends
+                try { player.Position = TimeSpan.FromSeconds(trimDrag == 1 ? trimStart : trimEnd); } catch { }
+            }
+            trimDrag = 0;
+            trimCanvas.ReleaseMouseCapture();
+            HideBubble();
+            HideFramePreview();
+        }
+
+        void OnTrimDone()
+        {
+            if (!trimMode) return;
+            if (trimEnd - trimStart < 0.5)
+            {
+                MessageBox.Show(this, "选取的片段太短。", "裁剪", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            string input = items[index].Path;
+            suppressDeactivate = true;
+            try
+            {
+                TrimSaveDialog dlg = new TrimSaveDialog(Path.GetFileName(input));
+                dlg.Owner = this;
+                if (dlg.ShowDialog() != true) return;
+
+                string output;
+                bool overwrite = dlg.Mode == 1;
+                if (overwrite)
+                {
+                    output = Path.Combine(Path.GetDirectoryName(input) ?? "",
+                        Path.GetFileNameWithoutExtension(input) + ".trim.tmp" + Path.GetExtension(input));
+                }
+                else
+                {
+                    SaveFileDialog save = new SaveFileDialog();
+                    save.FileName = Path.GetFileNameWithoutExtension(input) + "-1" + Path.GetExtension(input);
+                    save.Filter = "视频文件|*" + Path.GetExtension(input) + "|所有文件|*.*";
+                    save.InitialDirectory = Path.GetDirectoryName(input) ?? "";
+                    if (save.ShowDialog(this) != true) return;
+                    output = save.FileName;
+                }
+
+                double s = trimStart;
+                double e = trimEnd;
+                ExitTrimMode();
+                RunTrim(input, s, e, output, overwrite);
+            }
+            finally
+            {
+                suppressDeactivate = false;
+            }
+        }
+
+        void RunTrim(string input, double start, double end, string output, bool overwrite)
+        {
+            string ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "ffmpeg.exe");
+            if (!File.Exists(ffmpeg))
+            {
+                MessageBox.Show(this, "缺少 tools\\ffmpeg.exe，无法裁剪视频。", "调整视频长度", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            try
+            {
+                try { player.Pause(); } catch { }
+                try { player.Close(); } catch { }
+
+                string args = string.Format(
+                    "-y -hide_banner -loglevel error -ss {0:0.###} -to {1:0.###} -i \"{2}\" -c copy -avoid_negative_ts make_zero \"{3}\"",
+                    start, end, input, output);
+
+                if (!RunProcess(ffmpeg, args))
+                {
+                    // fallback to a re-encode when stream copy fails
+                    args = string.Format(
+                        "-y -hide_banner -loglevel error -ss {0:0.###} -to {1:0.###} -i \"{2}\" -c:v libx264 -preset veryfast -crf 20 -c:a aac \"{3}\"",
+                        start, end, input, output);
+                    if (!RunProcess(ffmpeg, args))
+                    {
+                        MessageBox.Show(this, "裁剪失败，ffmpeg 没能生成文件。", "调整视频长度", MessageBoxButton.OK, MessageBoxImage.Error);
+                        try { if (File.Exists(output)) File.Delete(output); } catch { }
+                        LoadItem(index);
+                        return;
+                    }
+                }
+
+                if (overwrite)
+                {
+                    string backup = input + ".bak";
+                    try
+                    {
+                        if (File.Exists(backup)) File.Delete(backup);
+                        File.Move(input, backup);
+                        File.Move(output, input);
+                        File.Delete(backup);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("replace original failed: " + ex.Message);
+                        try { if (File.Exists(backup) && !File.Exists(input)) File.Move(backup, input); } catch { }
+                        MessageBox.Show(this, "原文件替换失败：" + ex.Message, "调整视频长度", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                    LoadItem(index);
+                }
+                else
+                {
+                    Log.Write("trim saved: " + output);
+                    LoadItem(index);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("trim failed: " + ex);
+                MessageBox.Show(this, "裁剪出错：" + ex.Message, "调整视频长度", MessageBoxButton.OK, MessageBoxImage.Error);
+                LoadItem(index);
+            }
+        }
+
+        void SaveRotationToFile()
+        {
+            try
+            {
+                if (isImage) return;
+                if (items == null || index < 0 || index >= items.Count) return;
+                double a = ((angle % 360) + 360) % 360;
+                if (a == 0) return;
+                string input = items[index].Path;
+                if (string.IsNullOrEmpty(input) || !File.Exists(input)) return;
+                string dir = Path.GetDirectoryName(input) ?? "";
+                string tmp = Path.Combine(dir, "." + Path.GetFileNameWithoutExtension(input) + ".rot.tmp" + Path.GetExtension(input));
+                string vf = a == 180 ? "hflip,vflip" : (a == 270 ? "transpose=2" : "transpose=1");
+                string ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "ffmpeg.exe");
+                if (!File.Exists(ffmpeg)) return;
+
+                string args = string.Format("-y -hide_banner -loglevel error -i \"{0}\" -vf \"{1}\" -c:a copy \"{2}\"", input, vf, tmp);
+                System.Threading.Thread t = new System.Threading.Thread(delegate()
+                {
+                    bool ok = RunProcess(ffmpeg, args);
+                    if (ok && File.Exists(tmp) && new FileInfo(tmp).Length > 0)
+                    {
+                        string bak = input + ".bak";
+                        try
+                        {
+                            File.Move(input, bak);
+                            File.Move(tmp, input);
+                            File.Delete(bak);
+                            Log.Write("rotation saved: " + input + " angle=" + a);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Write("rotation save failed: " + ex.Message);
+                            try { if (File.Exists(bak) && !File.Exists(input)) File.Move(bak, input); } catch { }
+                        }
+                    }
+                    else
+                    {
+                        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                        Log.Write("rotation ffmpeg failed: " + input);
+                    }
+                });
+                t.IsBackground = true;
+                t.Start();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("SaveRotationToFile: " + ex.Message);
+            }
+        }
+
+        static bool RunProcess(string exe, string args)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(exe, args);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardError = true;
+                psi.RedirectStandardOutput = true;
+                using (Process p = Process.Start(psi))
+                {
+                    string err = p.StandardError.ReadToEnd();
+                    p.WaitForExit();
+                    if (p.ExitCode != 0)
+                    {
+                        Log.Write("ffmpeg exit " + p.ExitCode + ": " + err);
+                        return false;
+                    }
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("RunProcess failed: " + ex.Message);
+                return false;
+            }
+        }
+
+        public void RequestClose()
+        {
+            if (closing) return;
+            closing = true;
+            try { player.Pause(); } catch { }
+            AnimateClose();
+        }
+
+        void AnimateClose()
+        {
+            try
+            {
+                if (contentScale == null)
+                {
+                    try { Close(); } catch { }
+                    return;
+                }
+                BeginAnimation(OpacityProperty, null);
+                RunContentScaleAnimation(contentScale.ScaleX, startScale, 170, true);
+            }
+            catch
+            {
+                try { Close(); } catch { }
+            }
+        }
+    }
+}

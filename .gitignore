@@ -1,0 +1,19 @@
+# build outputs
+*.exe
+*.log
+*.tmp
+installer/obj/
+
+# large bundled third-party binaries / fonts (not kept in the repository)
+dist/tools/
+dist/fonts/
+
+# local snapshots / experiments
+archive/
+test/
+cert/
+
+# system files
+Thumbs.db
+Desktop.ini
+.DS_Store

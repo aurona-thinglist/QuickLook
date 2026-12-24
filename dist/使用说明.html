@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>快览 · 使用说明</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 48px 20px;
+    font-family: "Microsoft YaHei UI", "Segoe UI", "PingFang SC", sans-serif;
+    background: linear-gradient(160deg, #eef1f6 0%, #f7f7fa 60%, #eef1f6 100%);
+    color: #1c1c1e;
+  }
+  .card {
+    max-width: 760px; margin: 0 auto; background: rgba(255,255,255,.92);
+    border-radius: 16px; padding: 36px 44px 40px;
+    box-shadow: 0 12px 40px rgba(20,30,60,.10), 0 1px 0 rgba(255,255,255,.8) inset;
+  }
+  h1 { font-size: 25px; margin: 0 0 6px; letter-spacing: .2px; }
+  .sub { color: #73737a; font-size: 13px; margin-bottom: 26px; }
+  h2 { font-size: 16px; margin: 26px 0 8px; padding-top: 10px; border-top: 1px solid #ececf1; }
+  h2:first-of-type { border-top: 0; padding-top: 0; }
+  p, li { font-size: 14px; line-height: 1.75; color: #3a3a3c; }
+  ul { margin: 6px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  b { color: #1c1c1e; }
+  code {
+    background: #f2f2f7; padding: 2px 7px; border-radius: 5px;
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px;
+  }
+  .tip {
+    background: #f0f6ff; border-left: 3px solid #0a84ff;
+    padding: 12px 16px; border-radius: 8px; margin: 20px 0 0;
+    font-size: 13px; color: #2a4a7a;
+  }
+  .kbd { display: inline-block; min-width: 24px; text-align: center; padding: 1px 7px;
+    border-radius: 5px; background: #fff; border: 1px solid #d0d0d5;
+    box-shadow: 0 1px 0 #d0d0d5; font-size: 12px; font-family: Segoe UI, sans-serif; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>快览</h1>
+    <div class="sub">版本 1.5.1 &nbsp;·&nbsp; 作者：极光</div>
+
+    <p>仿 macOS Quick Look 的 Windows 文件快览工具：在资源管理器或桌面上选中文件，按 <span class="kbd">空格</span> 直接预览视频和图片，不用打开播放器，也不用离开当前文件夹。</p>
+
+    <h2>基本操作</h2>
+    <ul>
+      <li><b>按住空格</b>：预览，松开即关闭。</li>
+      <li><b>点按空格</b>（快速按一下）：保持预览，再按 <span class="kbd">空格</span> 或 <span class="kbd">Esc</span> 关闭。</li>
+      <li>支持常见视频格式（mp4 / mkv / mov / avi / webm 等）和图片。</li>
+    </ul>
+
+    <h2>预览窗口</h2>
+    <ul>
+      <li>左上角 <b>×</b>：关闭预览。</li>
+      <li>右上角：<b>裁剪</b>（剪刀）、<b>旋转</b>（↻，Shift 点击反向）、<b>用默认应用打开</b>。</li>
+      <li>底部：快退 10 秒 / 播放暂停 / 快进 10 秒、进度条（拖动时上方显示时间气泡）、音量。</li>
+      <li>音量按钮：<b>点按</b>切换静音；<b>鼠标悬停</b>弹出竖直音量条，拖动即可调节。</li>
+      <li>标题过长会显示省略号，鼠标悬停可看完整文件名。</li>
+    </ul>
+
+    <h2>裁剪视频</h2>
+    <p>点剪刀图标进入裁剪模式：底部出现关键帧缩略图时间轴，拖动黄色把手选择范围（拖动时上方显示位置气泡，画面同步预览）。点「完成」后选择：</p>
+    <ul>
+      <li><b>新片段</b>：另存为 <code>原文件名-1.mp4</code>；</li>
+      <li><b>替换</b>：覆盖原文件（先写临时文件再替换，失败保留原文件）。</li>
+    </ul>
+
+    <h2>旋转</h2>
+    <p>点旋转按钮转 90°（<span class="kbd">Shift</span> + 点击反向）。窗口会按旋转后的比例自动适配，关闭预览时旋转会自动写回视频文件。</p>
+
+    <h2>托盘菜单</h2>
+    <p>右键任务栏托盘图标：<b>深色模式</b>、<b>开机自动启动</b>、<b>关于</b>、<b>退出</b>。</p>
+
+    <div class="tip">首次使用如果没看到托盘图标，点任务栏的「^」展开区域，把它拖到常驻区即可。软件为普通权限，无需管理员运行。</div>
+
+    <h2>更新日志</h2>
+    <ul>
+      <li><b>1.5.1</b>（2026-12-24）
+        <ul>
+          <li>安装器「浏览…」选择安装目录后，自动在该目录下加上 QuickLook 子文件夹（如选 D:\软件安装 → D:\软件安装\QuickLook）。</li>
+        </ul>
+      </li>      <li><b>1.5.0</b>（2026-12-24）
+        <ul>
+          <li>安装器改为自研（不再使用 Inno Setup）：单文件、无需管理员权限，默认安装到 %LOCALAPPDATA%\QuickLook。</li>
+          <li>安装界面可选择安装目录、是否创建桌面快捷方式、是否添加到开始菜单、完成后启动快览、完成后查看使用说明；安装过程带进度条。</li>
+          <li>安装界面使用柔和渐变背景；安装包文件名「快览.exe」；卸载程序 Uninstall.exe 随安装目录安装并注册到「应用和功能」，旧版 Inno 卸载项自动清理。</li>
+          <li>修正程序与安装包的文件版本信息；使用说明顶部版本号与程序同步。</li>
+        </ul>
+      </li>
+      <li><b>1.4.0</b>（2026-12-24）
+        <ul>
+          <li>新增旧版 Office 格式预览：.doc / .xls / .ppt，直接调用本机 Microsoft Office 的预览组件（与资源管理器预览窗格同一套），不再转换文件，打开更快。</li>
+          <li>Word 预览按 100% 页面宽度显示，可滚动；Excel 显示表格与工作表标签；PowerPoint 显示幻灯片页面。</li>
+          <li>窗口大小按类型适配：Word 按 A4 页面宽度、PPT 按 16:9、Excel 按表格宽度；拖动窗口边缘时预览自动重排。</li>
+          <li>未安装 Office 时给出提示。</li>
+        </ul>
+      </li>
+      <li><b>1.3.0</b>（2026-12-22）
+        <ul>
+          <li>新增 PDF 预览（多页），使用系统组件渲染。</li>
+          <li>Word/PDF 页面竖向连续排列，页与页之间有分隔条，隐藏右侧滚动条；滚轮上下滚动。</li>
+          <li>Word/PDF 支持 Ctrl+滚轮与触控板捏合缩放（以视口中心为锚点），放大后按住鼠标拖动平移（手掌光标）。</li>
+          <li>Word 分页与 Word 文档自带分页一致，避免空白页；左右页边距略收窄。</li>
+          <li>窗口边缘/四角可拖动调整大小，内容按比例自动适配；Word/PDF 窗口按页面比例显示。</li>
+          <li>资源管理器跟随：锁定预览时点击或框选其他文件，快览自动切换到新选中的文件。</li>
+        </ul>
+      </li>
+      <li><b>1.2.0</b>（2026-12-22）
+        <ul>
+          <li>新增 Office 三件套预览（Word .docx、Excel .xlsx、PowerPoint .pptx），无需安装 Office。</li>
+          <li>Word 按页面尺寸、页边距、段落样式、表格边框/合并单元格、内嵌图片排版。</li>
+          <li>Excel 按列宽/行高、字体颜色、对齐、数字/日期格式、合并单元格、底纹显示；PowerPoint 按幻灯片比例与版位显示。</li>
+          <li>Office 内容白底显示，顶栏/底栏改为白/黑毛玻璃。</li>
+        </ul>
+      </li>      <li><b>1.1.3</b>（2026-12-14）
+        <ul>
+          <li>图片模式按方向键可在资源管理器图标网格中切换到相邻图片，并同步资源管理器的选中项。</li>
+          <li>图片放大后拖动灵敏度提高，移动更快。</li>
+          <li>安装器固定安装目录，同目录旧版本可直接覆盖安装。</li>
+        </ul>
+      </li>      <li><b>1.1.2</b>（2026-12-09）
+        <ul>
+          <li>新增全屏模式：标题栏全屏按钮进入，<span class="kbd">Esc</span> 退出；全屏时上下边缘呼出标题栏与控制条。</li>
+          <li>图片预览支持滚轮 / 触控板捏合缩放、放大后拖动平移，右上角「还原」一键复位。</li>
+          <li>新增 RAW 照片支持（DNG、CR3、CR2、NEF、ARW、ORF、RW2、RAF 等，依赖系统 RAW 扩展）。</li>
+          <li>方向键短按前进 / 后退 10 秒。</li>
+          <li>进度条指示器改为细竖条并常显。</li>
+          <li>窗口开合、全屏切换过渡动画优化。</li>
+          <li>启动时预热，改善首次打开的卡顿。</li>
+        </ul>
+      </li>
+      <li><b>1.1</b>（2026-12-08）
+        <ul>
+          <li>英文名改为 QuickLook，中文显示名「快览」，换用新图标。</li>
+          <li>关于窗口加入圆角、图标与出现/关闭动画。</li>
+        </ul>
+      </li>
+      <li><b>1.0.0</b>（2026-12-06）
+        <ul>
+          <li>首个版本：按住 / 点按空格预览视频，旋转、裁剪、音量、托盘菜单等。</li>
+        </ul>
+      </li>
+    </ul>
+  </div>
+</body>
+</html>

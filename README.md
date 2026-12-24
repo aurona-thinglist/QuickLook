@@ -1,1 +1,56 @@
-QuickLook
+# 快览（QuickLook）
+
+版本 1.5.0 · 作者：极光
+
+仿 macOS Quick Look 的 Windows 文件快览工具：在资源管理器或桌面上选中文件，按空格直接预览视频、图片、Office 文档和 PDF，不用打开对应软件，也不用离开当前文件夹。
+
+## 使用
+
+- 启动：安装后双击桌面 / 开始菜单里的「快览」，程序常驻托盘（Win11 可能在任务栏「^」隐藏区）。
+- 资源管理器或桌面选中文件后，**按住空格**预览、**松开**关闭；**点按空格**保持预览，再按 `空格` 或 `Esc` 关闭。
+- 支持格式：
+  - 视频：mp4 / mkv / mov / avi / webm 等（取决于系统解码器）
+  - 图片：jpg / png / gif / bmp / tif / webp / RAW（DNG / CR3 / CR2 / NEF / ARW / ORF / RW2 / RAF 等）
+  - Office：.docx / .xlsx / .pptx（内置解析，无需 Office）、.pdf、.doc / .xls / .ppt（需本机安装 Microsoft Office，直接调用 Office 预览组件）
+- 预览窗口：
+  - 左上角 × 关闭；右上角全屏、裁剪（视频）、旋转、用默认应用打开
+  - 视频：底部快退 10 秒 / 播放 / 快进 10 秒、进度条、音量
+  - 图片：滚轮或触控板捏合缩放、放大后拖动平移
+  - Word / PDF：页面连续滚动、Ctrl+滚轮或触控板捏合缩放、放大后拖动平移
+  - 窗口边缘和四角可拖动改变大小，内容按比例自适应
+  - 锁定预览时在资源管理器点击 / 框选其他文件会自动切换到新文件
+- 键盘：空格 / Esc 关闭；图片模式方向键切换相邻图片；视频模式方向键前后 10 秒；全屏时 Esc 退出。
+
+## 安装与卸载
+
+- 安装包：`快览.exe`（单文件，无需管理员权限，默认安装到 `%LOCALAPPDATA%\QuickLook`）。
+- 安装界面可以修改安装目录，选择是否创建桌面快捷方式、添加到开始菜单、安装完成后启动快览 / 查看使用说明。
+- 卸载：开始菜单「快览」里的「卸载快览」，或 Windows「应用和功能」里的「快览」。
+- 使用说明：安装目录下的 `使用说明.html`（开始菜单里也有快捷方式）。
+
+## 从源码编译
+
+```powershell
+# 编译主程序 -> dist\QuickLook.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
+
+# 编译安装器 -> 快览.exe（内嵌 dist 程序包、图标、卸载程序）
+powershell -NoProfile -ExecutionPolicy Bypass -File build_installer.ps1
+```
+
+- 源码在 `src\`：`Program.cs`（入口 / 托盘 / 单实例）、`KeyboardController.cs`（空格状态机）、`ShellContext.cs`（资源管理器选中读取）、`PreviewWindow.cs`（预览窗口）、`OfficePreview.cs`（Office / PDF 渲染）、`LegacyPreview.cs`（旧版 Office 预览组件宿主）、`AboutDialog.cs`、`Theme.cs`、`Glass.cs`、`AppInfo.cs`、`Native.cs` 等。
+- 安装器源码在 `installer\`：`InstallerProgram.cs`、`InstallerCore.cs`、`InstallerWindow.cs`。
+- 主程序使用 .NET Framework 4.8 + csc（C# 5）编译，不依赖第三方库；裁剪 / 旋转写回视频依赖 `dist\tools\ffmpeg.exe`。
+
+### 调试参数
+
+```powershell
+QuickLook.exe --preview "D:\path\video.mp4"      # 直接打开视频预览
+QuickLook.exe --preview "D:\path\doc.docx"       # 直接预览 Office / PDF
+QuickLook.exe --preview "D:\path\old.doc"        # 旧版 Office（需本机 Office）
+QuickLook.exe --about                            # 打开关于窗口
+QuickLook.exe --describe-foreground              # 打印前台窗口 / 焦点控件
+QuickLook.exe --read-selection [hwnd]            # 读取某个资源管理器窗口的选中媒体
+```
+
+日志：`%LOCALAPPDATA%\QuickLook\quicklook.log`，不可写时落在 exe 同目录。
