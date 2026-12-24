@@ -86,7 +86,7 @@ namespace QuickLookSetup
             title.Foreground = new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x1E));
             titlePanel.Children.Add(title);
             TextBlock subtitle = new TextBlock();
-            subtitle.Text = "版本 " + SetupInfo.Version + "　按空格速览文件，仿 macOS 快速预览";
+            subtitle.Text = "版本 " + SetupInfo.Version + "　按空格速览文件：视频 / 图片 / Office / PDF";
             subtitle.FontSize = 12;
             subtitle.Foreground = new SolidColorBrush(Color.FromRgb(0x8E, 0x8E, 0x93));
             subtitle.Margin = new Thickness(0, 4, 0, 0);

@@ -11,7 +11,7 @@ namespace QuickLook
 {
     /// <summary>
     /// Grabs the screen under the preview window and turns it into a blurred backdrop,
-    /// which approximates the macOS quick-look frosted glass without Acrylic/DWM tricks.
+    /// which approximates a frosted-glass backdrop without Acrylic/DWM tricks.
     /// </summary>
     internal static class Glass
     {

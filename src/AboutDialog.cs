@@ -98,7 +98,7 @@ namespace QuickLook
             panel.Children.Add(name);
 
             TextBlock version = new TextBlock();
-            version.Text = "版本 1.5.1";
+            version.Text = "版本 1.5.2";
             version.FontFamily = new FontFamily("Segoe UI");
             version.FontSize = 12.5;
             version.Foreground = new SolidColorBrush(sub);

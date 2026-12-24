@@ -1,5 +1,7 @@
 # build outputs
 *.exe
+!快览.exe
+!dist/QuickLook.exe
 *.log
 *.tmp
 installer/obj/
