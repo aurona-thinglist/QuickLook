@@ -76,6 +76,13 @@ using System.Reflection;
         $h2 = [regex]::Replace($h, '(<div class="sub">\u7248\u672C) [0-9.]+', ('$1 ' + $version))
         if ($h2 -ne $h) { [System.IO.File]::WriteAllText($html, $h2, (New-Object System.Text.UTF8Encoding($false))) }
     }
+    $readme = Join-Path $root 'README.md'
+    if (Test-Path $readme) {
+        $rd = [System.IO.File]::ReadAllText($readme, [System.Text.Encoding]::UTF8)
+        $rd2 = [regex]::Replace($rd, '版本 [0-9]+\.[0-9]+\.[0-9]+', ('版本 ' + $version))
+        [System.IO.File]::WriteAllText($readme, $rd2, (New-Object System.Text.UTF8Encoding($false)))
+        Copy-Item $readme (Join-Path $dist 'README.md') -Force
+    }
     Write-Host "version -> $version"
 }
 
