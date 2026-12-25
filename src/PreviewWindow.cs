@@ -429,6 +429,7 @@ namespace QuickLook
         Button fullscreenBtn;
         Grid headerGrid;
         bool isFullscreen;
+        DispatcherTimer selectionTimer;
         int resizeEdges;
         bool resizingWindow;
         Point resizeStartScreen;
@@ -966,8 +967,17 @@ namespace QuickLook
                 if (openWatchdog != null) openWatchdog.Stop();
                 try { player.Close(); } catch { }
                 if (LegacyPreview.Current != null) { try { LegacyPreview.Current.UnloadPreview(); } catch { } LegacyPreview.Current = null; }
+                if (selectionTimer != null) { selectionTimer.Stop(); selectionTimer = null; }
                 if (!isImage && angle != 0) SaveRotationToFile();
             };
+
+            // Own selection watcher: when the source Explorer window is active (or the pointer is
+            // over it), follow the selected file even if the keyboard controller state is out of
+            // sync. This makes clicking another file in Explorer switch the preview reliably.
+            selectionTimer = new DispatcherTimer(DispatcherPriority.Normal);
+            selectionTimer.Interval = TimeSpan.FromMilliseconds(300);
+            selectionTimer.Tick += delegate { SyncSelectionFromExplorer(); };
+            selectionTimer.Start();
 
             Activated += delegate { activatedOnce = true; };
             Deactivated += delegate
@@ -2679,6 +2689,45 @@ namespace QuickLook
             {
                 Log.Write("RunProcess failed: " + ex.Message);
                 return false;
+            }
+        }
+
+        void SyncSelectionFromExplorer()
+        {
+            if (closing || trimMode || explorerWindow == IntPtr.Zero) return;
+            try
+            {
+                bool active = Native.GetForegroundWindow() == explorerWindow;
+                if (!active)
+                {
+                    Native.POINT p;
+                    if (Native.GetCursorPos(out p))
+                    {
+                        IntPtr under = Native.WindowFromPoint(p);
+                        if (under != IntPtr.Zero && Native.GetAncestor(under, 2) == explorerWindow) active = true;
+                    }
+                }
+                if (!active) return;
+                ShellWindowKind kind = ShellContext.GetShellWindowKind(explorerWindow);
+                if (kind == ShellWindowKind.None) return;
+                List<VideoItem> vids = ShellContext.GetSelectedVideos(explorerWindow, kind);
+                if (vids == null || vids.Count == 0) return;
+                List<string> shown = PreviewedPaths;
+                if (shown.Count == vids.Count)
+                {
+                    bool same = true;
+                    for (int i = 0; i < vids.Count; i++)
+                    {
+                        if (!string.Equals(shown[i], vids[i].Path, StringComparison.OrdinalIgnoreCase)) { same = false; break; }
+                    }
+                    if (same) return;
+                }
+                Log.Write("selection sync: switching preview to " + vids[0].Path);
+                Retarget(vids);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("selection sync failed: " + ex.Message);
             }
         }
 
