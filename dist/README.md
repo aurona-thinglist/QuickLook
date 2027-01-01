@@ -1,8 +1,8 @@
 # 快览（QuickLook）
 
-版本 1.6.0 · 作者：极光
+版本 1.6.0 · 作者：极光 · [更新日志](CHANGELOG.md)
 
-Windows 文件快览工具：在资源管理器或桌面上选中文件，按空格直接预览视频、音频、图片、Office 文档和 PDF，不用打开对应软件，也不用离开当前文件夹。
+Windows 文件快览工具：在资源管理器或桌面上选中文件，按空格直接预览视频、音频、图片、Office 文档、PDF 和文本，不用打开对应软件，也不用离开当前文件夹。
 
 ## 使用
 
@@ -12,12 +12,14 @@ Windows 文件快览工具：在资源管理器或桌面上选中文件，按空
   - 视频：mp4 / mkv / mov / avi / webm 等（取决于系统解码器）
   - 音频：mp3 / wav / m4a / aac / flac / wma / ogg / opus 等（取决于系统解码器）
   - 图片：jpg / png / gif / bmp / tif / webp / RAW（DNG / CR3 / CR2 / NEF / ARW / ORF / RW2 / RAF 等）
+  - 文本：txt / text / log / md / csv / tsv / json / xml / ini / cfg / conf / yaml / yml / toml / srt / vtt / properties / nfo（UTF-8 / UTF-16 / GBK 自动识别）
   - Office：.docx / .xlsx / .pptx（内置解析，无需 Office）、.pdf、.doc / .xls / .ppt（需本机安装 Microsoft Office，直接调用 Office 预览组件）
   - AV1 等 WPF 播放器不支持的视频编码：用自带 libmpv 直接硬解播放（1080p 不转码）；仍打不开时自动用 ffmpeg 转 720p H.264 预览（首次约 10 秒，缓存后秒开）
 - 预览窗口：
   - 左上角 × 关闭；右上角全屏、裁剪（视频）、旋转、用默认应用打开
   - 视频：底部快退 10 秒 / 播放 / 快进 10 秒、进度条、音量
   - 音频：窗口中间显示专辑封面（没有封面时显示音符图标）与时长，透明磨砂质感的纯色渐变背景（不截取桌面）；底部播放条与视频一致，支持后退/前进 15 秒、播放暂停、进度、时间与音量；默认窗口 800×430，封面区更紧凑
+  - 文本：按窗口宽度自动换行、可滚动、可选中复制；超过 4 MB 只显示前 4 MB
   - Word / PDF：页面连续滚动、Ctrl+滚轮或触控板捏合缩放、放大后拖动平移
   - 竖屏视频：底部自动隐藏快退 / 快进按钮，给进度条留更多宽度（参考 macOS 速览）
   - 窗口边缘和四角可拖动改变大小，内容按比例自适应
@@ -51,6 +53,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build_installer.ps1
 ```powershell
 QuickLook.exe --preview "D:\path\video.mp4"      # 直接打开视频预览
 QuickLook.exe --preview "D:\path\doc.docx"       # 直接预览 Office / PDF
+QuickLook.exe --preview "D:\path\note.txt"        # 直接预览文本
 QuickLook.exe --preview "D:\path\old.doc"        # 旧版 Office（需本机 Office）
 QuickLook.exe --about                            # 打开关于窗口
 QuickLook.exe --describe-foreground              # 打印前台窗口 / 焦点控件

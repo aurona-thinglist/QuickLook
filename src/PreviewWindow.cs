@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -351,6 +352,7 @@ namespace QuickLook
         int openRetries;
         bool isImage;
         bool isAudio;
+        bool isText;
         int seekStep = 10;
         string defaultAppName = "默认应用";
 
@@ -445,6 +447,7 @@ namespace QuickLook
         int mediaNaturalH;
         TextBlock loadingText;
         Grid stage;
+        TextBox textViewer;
         Image glassBg;
         double imageZoom = 1;
         TransformGroup imageTransform;
@@ -550,6 +553,7 @@ namespace QuickLook
             bool initialIsImage = AppInfo.IsImage(items[index].Path);
             bool initialIsOffice = AppInfo.IsOffice(items[index].Path);
             bool initialIsAudio = AppInfo.IsAudio(items[index].Path);
+            bool initialIsText = AppInfo.IsText(items[index].Path);
             int mediaW, mediaH;
             if (initialIsAudio)
             {
@@ -560,6 +564,11 @@ namespace QuickLook
             {
                 mediaW = 860;
                 mediaH = 420;
+            }
+            else if (initialIsText)
+            {
+                mediaW = 820;
+                mediaH = 680;
             }
             else if (initialIsImage)
             {
@@ -641,7 +650,12 @@ namespace QuickLook
             if (glass != null) glassBg.Source = glass;
 
             WireEvents();
-            if (!initialIsImage && !initialIsOffice && !initialIsAudio)
+            if (initialIsText)
+            {
+                footerRow.Height = new GridLength(0);
+                if (footer != null) footer.Visibility = Visibility.Collapsed;
+            }
+            if (!initialIsImage && !initialIsOffice && !initialIsAudio && !initialIsText)
             {
                 ApplyVideoOrientation(mediaW, mediaH);
             }
@@ -1023,6 +1037,24 @@ namespace QuickLook
                 stage.Children.Add(mpvHost);
                 stage.SizeChanged += delegate { if (isImage) ClampImagePan(); };
             }
+            textViewer = new TextBox();
+            textViewer.Visibility = Visibility.Collapsed;
+            textViewer.IsReadOnly = true;
+            textViewer.IsReadOnlyCaretVisible = false;
+            textViewer.AcceptsReturn = true;
+            textViewer.TextWrapping = TextWrapping.Wrap;
+            textViewer.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            textViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            textViewer.BorderThickness = new Thickness(0);
+            textViewer.Background = Brushes.Transparent;
+            textViewer.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0xF2, 0xF2, 0xF7) : Color.FromRgb(0x1C, 0x1C, 0x1E));
+            textViewer.FontFamily = Theme.UiFont;
+            textViewer.FontSize = 14;
+            textViewer.Padding = new Thickness(22, 16, 22, 16);
+            textViewer.SelectionBrush = new SolidColorBrush(Theme.IsDark ? Color.FromArgb(0x66, 0x0A, 0x84, 0xFF) : Color.FromArgb(0x66, 0x00, 0x7A, 0xFF));
+            textViewer.CaretBrush = textViewer.Foreground;
+            textViewer.IsTabStop = false;
+            stage.Children.Insert(0, textViewer);
             PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
             {
                 if (!isImage) return;
@@ -1417,6 +1449,7 @@ namespace QuickLook
             isImage = AppInfo.IsImage(item.Path);
             isOffice = AppInfo.IsOffice(item.Path);
             isAudio = AppInfo.IsAudio(item.Path);
+            isText = AppInfo.IsText(item.Path);
             triedConverted = false;
             convertFailed = false;
             triedMpv = false;
@@ -1444,6 +1477,8 @@ namespace QuickLook
                 LoadOffice(item);
             else if (isImage)
                 LoadImage(item);
+            else if (isText)
+                LoadText(item);
             else
                 LoadVideo(item);
 
@@ -1453,6 +1488,7 @@ namespace QuickLook
 
         void LoadVideo(VideoItem item)
         {
+            if (textViewer != null) textViewer.Visibility = Visibility.Collapsed;
             ApplyAudioBackdrop(false);
             int preW = 0, preH = 0;
             try { ShellContext.GetMediaSize(item.Path, out preW, out preH); } catch { }
@@ -1783,7 +1819,7 @@ namespace QuickLook
         void RefreshPortraitButtons()
         {
             if (back10Btn == null || fwd10Btn == null) return;
-            if (isImage || isAudio || isOffice)
+            if (isImage || isAudio || isOffice || isText)
             {
                 back10Btn.Visibility = Visibility.Visible;
                 fwd10Btn.Visibility = Visibility.Visible;
@@ -2044,6 +2080,7 @@ namespace QuickLook
         }
         void LoadAudio(VideoItem item)
         {
+            if (textViewer != null) textViewer.Visibility = Visibility.Collapsed;
             ApplyAudioBackdrop(true);
             footerRow.Height = new GridLength(58);
             if (footer != null) footer.Visibility = Visibility.Visible;
@@ -2300,6 +2337,7 @@ namespace QuickLook
 
         void LoadOffice(VideoItem item)
         {
+            if (textViewer != null) textViewer.Visibility = Visibility.Collapsed;
             ApplyAudioBackdrop(false);
         footerRow.Height = new GridLength(0);
         if (footer != null) footer.Visibility = Visibility.Collapsed;
@@ -2397,8 +2435,89 @@ namespace QuickLook
             imageInfo.Text = "";
         }
 
+        void LoadText(VideoItem item)
+        {
+            ApplyAudioBackdrop(false);
+            footerRow.Height = new GridLength(0);
+            if (footer != null) footer.Visibility = Visibility.Collapsed;
+            officeViewer = null;
+            officeScroll.Visibility = Visibility.Collapsed;
+            officeScroll.Background = Brushes.Transparent;
+            SetOfficeChrome(false);
+            videoBox.Visibility = Visibility.Collapsed;
+            videoBox.Opacity = 1;
+            imageBox.Visibility = Visibility.Collapsed;
+            videoControls.Visibility = Visibility.Collapsed;
+            imageInfo.Visibility = Visibility.Collapsed;
+            trimBtn.Visibility = Visibility.Collapsed;
+            playBtn.Visibility = Visibility.Collapsed;
+            muteBtn.Visibility = Visibility.Collapsed;
+            if (audioBox != null) audioBox.Visibility = Visibility.Collapsed;
+            if (rotateBtn != null) rotateBtn.Visibility = Visibility.Collapsed;
+            if (fullscreenBtn != null) fullscreenBtn.Visibility = Visibility.Collapsed;
+            seekStep = 10;
+            UpdateSeekButtons(10);
+            errorPanel.Visibility = Visibility.Collapsed;
+            loadingText.Visibility = Visibility.Visible;
+            try
+            {
+                bool truncated;
+                string text = ReadTextFile(item.Path, out truncated);
+                if (string.IsNullOrEmpty(text)) text = "\uFF08\u7A7A\u6587\u4EF6\uFF09";
+                textViewer.Text = text;
+                textViewer.ScrollToHome();
+                textViewer.Visibility = Visibility.Visible;
+                loadingText.Visibility = Visibility.Collapsed;
+                Log.Write("LoadText: " + item.Path + " chars=" + text.Length + (truncated ? " truncated" : ""));
+            }
+            catch (Exception ex)
+            {
+                Log.Write("text load failed: " + ex.Message);
+                textViewer.Visibility = Visibility.Collapsed;
+                loadingText.Visibility = Visibility.Collapsed;
+                errorPanel.Visibility = Visibility.Visible;
+                errorDetail.Text = item.Name + "\n\n" + ex.Message;
+            }
+        }
+
+        static string ReadTextFile(string path, out bool truncated)
+        {
+            truncated = false;
+            const int cap = 4 * 1024 * 1024;
+            byte[] data;
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                int len = (int)Math.Min(fs.Length, cap);
+                data = new byte[len];
+                int read = 0;
+                while (read < len)
+                {
+                    int n = fs.Read(data, read, len - read);
+                    if (n <= 0) break;
+                    read += n;
+                }
+                if (read != len) Array.Resize(ref data, read);
+                truncated = fs.Length > read;
+            }
+            if (data.Length == 0) return "";
+            string text;
+            if (data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
+                text = Encoding.UTF8.GetString(data, 3, data.Length - 3);
+            else if (data.Length >= 2 && data[0] == 0xFF && data[1] == 0xFE)
+                text = Encoding.Unicode.GetString(data, 2, data.Length - 2);
+            else if (data.Length >= 2 && data[0] == 0xFE && data[1] == 0xFF)
+                text = Encoding.BigEndianUnicode.GetString(data, 2, data.Length - 2);
+            else
+            {
+                try { text = new UTF8Encoding(false, true).GetString(data); }
+                catch { text = Encoding.Default.GetString(data); }
+            }
+            if (truncated) text += "\r\n\r\n\u2014\u2014 \u6587\u4EF6\u8F83\u5927\uFF0C\u4EC5\u663E\u793A\u524D 4 MB \u2014\u2014";
+            return text;
+        }
         void LoadImage(VideoItem item)
         {
+            if (textViewer != null) textViewer.Visibility = Visibility.Collapsed;
             ApplyAudioBackdrop(false);
         footerRow.Height = new GridLength(0);
         if (footer != null) footer.Visibility = Visibility.Collapsed;
@@ -2566,6 +2685,11 @@ namespace QuickLook
                 string ma = "\u97F3\u9891";
                 if (durA > TimeSpan.Zero) ma += "   \u00B7   " + FormatDuration(durA);
                 subText.Text = ma;
+                return;
+            }
+            if (isText)
+            {
+                subText.Text = meta + "   \u00B7   \u6587\u672C";
                 return;
             }
             if (!isImage && !isOffice)

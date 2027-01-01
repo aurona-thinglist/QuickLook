@@ -184,6 +184,35 @@ namespace QuickLook
             return false;
         }
 
+        public static bool IsText(string path)
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            switch (ext)
+            {
+                case ".txt":
+                case ".text":
+                case ".log":
+                case ".md":
+                case ".markdown":
+                case ".csv":
+                case ".tsv":
+                case ".json":
+                case ".xml":
+                case ".ini":
+                case ".cfg":
+                case ".conf":
+                case ".yaml":
+                case ".yml":
+                case ".toml":
+                case ".srt":
+                case ".vtt":
+                case ".properties":
+                case ".nfo":
+                    return true;
+            }
+            return false;
+        }
+
         public static bool IsAudio(string path)
         {
             string ext = Path.GetExtension(path).ToLowerInvariant();

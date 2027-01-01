@@ -41,7 +41,9 @@ namespace QuickLook
             ".cr2", ".cr3", ".nef", ".nrw", ".arw", ".srf", ".sr2", ".dng", ".orf",
             ".rw2", ".raf", ".pef", ".srw", ".3fr", ".fff", ".iiq",
             ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".pdf",
-            ".mp3", ".wav", ".wma", ".m4a", ".m4b", ".aac", ".flac", ".ogg", ".oga", ".opus", ".ape", ".aiff", ".aif"
+            ".mp3", ".wav", ".wma", ".m4a", ".m4b", ".aac", ".flac", ".ogg", ".oga", ".opus", ".ape", ".aiff", ".aif",
+            ".txt", ".text", ".log", ".md", ".markdown", ".csv", ".tsv", ".json", ".xml", ".ini", ".cfg",
+            ".conf", ".yaml", ".yml", ".toml", ".srt", ".vtt", ".properties", ".nfo"
         };
 
         static readonly HashSet<string> ShellTopLevelClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
