@@ -441,8 +441,10 @@ namespace QuickLook
         bool usingMpv;
         bool mpvLoaded;
         int mpvStartTick;
-        System.Windows.Controls.Primitives.Popup mpvLoadingPopup;
-        Border mpvLoadingBg;
+        System.Windows.Forms.Panel mpvSurfacePanel;
+        System.Windows.Forms.Panel mpvLoadingPanel;
+        System.Drawing.Font mpvLoadingFont;
+        System.Drawing.Text.PrivateFontCollection mpvFontCollection;
         TextBlock loadingText;
         Grid stage;
         Image glassBg;
@@ -1012,29 +1014,45 @@ namespace QuickLook
                 mpvPanel = new System.Windows.Forms.Panel();
                 mpvPanel.BackColor = System.Drawing.Color.Black;
                 mpvPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+                mpvSurfacePanel = new System.Windows.Forms.Panel();
+                mpvSurfacePanel.BackColor = System.Drawing.Color.Black;
+                mpvSurfacePanel.Dock = System.Windows.Forms.DockStyle.Fill;
+                mpvLoadingPanel = new System.Windows.Forms.Panel();
+                mpvLoadingPanel.BackColor = Theme.IsDark ? System.Drawing.Color.FromArgb(0x1D, 0x1D, 0x20) : System.Drawing.Color.FromArgb(0xF9, 0xF9, 0xFB);
+                mpvLoadingPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+                mpvLoadingPanel.Visible = false;
+                mpvLoadingPanel.SizeChanged += delegate { mpvLoadingPanel.Invalidate(); };
+                mpvFontCollection = new System.Drawing.Text.PrivateFontCollection();
+                System.Drawing.Font mltFont = null;
+                try
+                {
+                    string fp = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fonts", "pingfang.ttf");
+                    if (File.Exists(fp))
+                    {
+                        mpvFontCollection.AddFontFile(fp);
+                        if (mpvFontCollection.Families.Length > 0)
+                        {
+                            mltFont = new System.Drawing.Font(mpvFontCollection.Families[0], 9.75f, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point);
+                        }
+                    }
+                }
+                catch { }
+                if (mltFont == null) mltFont = new System.Drawing.Font("Microsoft YaHei UI", 9.75f);
+                mpvLoadingFont = mltFont;
+                mpvLoadingPanel.Paint += delegate(object s, System.Windows.Forms.PaintEventArgs pe)
+                {
+                    System.Drawing.Color tc = Theme.IsDark ? System.Drawing.Color.FromArgb(0x9C, 0x9C, 0xA6) : System.Drawing.Color.FromArgb(0x8E, 0x8E, 0x93);
+                    System.Windows.Forms.TextRenderer.DrawText(pe.Graphics, "\u52A0\u8F7D\u4E2D\u2026", mpvLoadingFont, mpvLoadingPanel.ClientRectangle, tc,
+                        System.Windows.Forms.TextFormatFlags.HorizontalCenter | System.Windows.Forms.TextFormatFlags.VerticalCenter | System.Windows.Forms.TextFormatFlags.NoPrefix);
+                };
+                mpvPanel.Controls.Add(mpvSurfacePanel);
+                mpvPanel.Controls.Add(mpvLoadingPanel);
                 mpvHost = new System.Windows.Forms.Integration.WindowsFormsHost();
                 mpvHost.Child = mpvPanel;
                 mpvHost.Focusable = false;
                 mpvHost.Visibility = Visibility.Collapsed;
                 stage.Children.Add(mpvHost);
-                mpvLoadingBg = new Border();
-                mpvLoadingBg.Background = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x1B, 0x1B, 0x1E) : Color.FromRgb(0xF5, 0xF5, 0xF7));
-                TextBlock mlt = new TextBlock();
-                mlt.Text = "\u52A0\u8F7D\u4E2D\u2026";
-                mlt.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x9C, 0x9C, 0xA6) : Color.FromRgb(0x8E, 0x8E, 0x93));
-                mlt.FontSize = 13;
-                mlt.FontFamily = Theme.UiFont;
-                mlt.HorizontalAlignment = HorizontalAlignment.Center;
-                mlt.VerticalAlignment = VerticalAlignment.Center;
-                mpvLoadingBg.Child = mlt;
-                mpvLoadingPopup = new System.Windows.Controls.Primitives.Popup();
-                mpvLoadingPopup.PlacementTarget = stage;
-                mpvLoadingPopup.Placement = System.Windows.Controls.Primitives.PlacementMode.Center;
-                mpvLoadingPopup.StaysOpen = true;
-                mpvLoadingPopup.AllowsTransparency = true;
-                mpvLoadingPopup.IsHitTestVisible = false;
-                mpvLoadingPopup.Child = mpvLoadingBg;
-                stage.SizeChanged += delegate { if (isImage) ClampImagePan(); if (mpvLoadingPopup != null && mpvLoadingPopup.IsOpen && mpvLoadingBg != null && stage != null) { mpvLoadingBg.Width = stage.ActualWidth; mpvLoadingBg.Height = stage.ActualHeight; } };
+                stage.SizeChanged += delegate { if (isImage) ClampImagePan(); };
             }
             PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
             {
@@ -1791,9 +1809,7 @@ namespace QuickLook
                 if (glassBg != null) glassBg.Visibility = audioMode ? Visibility.Collapsed : Visibility.Visible;
                 if (glassVeil != null)
                 {
-                    glassVeil.Background = audioMode
-                        ? new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x1E, 0x1E, 0x22) : Color.FromRgb(0xF2, 0xF3, 0xF7))
-                        : new SolidColorBrush(Theme.IsDark ? Color.FromArgb(0xC2, 0x17, 0x17, 0x19) : Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF));
+                    glassVeil.Background = new SolidColorBrush(Theme.IsDark ? Color.FromArgb(0xC2, 0x17, 0x17, 0x19) : Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF));
                 }
             }
             catch { }
@@ -1801,15 +1817,20 @@ namespace QuickLook
 
         void ShowMpvLoading()
         {
-            if (mpvLoadingPopup == null || mpvLoadingBg == null || stage == null) return;
-            mpvLoadingBg.Width = Math.Max(1, stage.ActualWidth);
-            mpvLoadingBg.Height = Math.Max(1, stage.ActualHeight);
-            mpvLoadingPopup.IsOpen = true;
+            if (mpvLoadingPanel == null) return;
+            try
+            {
+                mpvLoadingPanel.BringToFront();
+                mpvLoadingPanel.Visible = true;
+                mpvLoadingPanel.Invalidate();
+            }
+            catch { }
         }
 
         void HideMpvLoading()
         {
-            if (mpvLoadingPopup != null) mpvLoadingPopup.IsOpen = false;
+            if (mpvLoadingPanel == null) return;
+            try { mpvLoadingPanel.Visible = false; } catch { }
         }
 
         static bool LooksLikeAv1(string path)
@@ -1853,7 +1874,8 @@ namespace QuickLook
             {
                 mpvHost.Visibility = Visibility.Visible;
                 mpvHost.UpdateLayout();
-                IntPtr hwnd = mpvPanel.Handle;
+                ShowMpvLoading();
+                IntPtr hwnd = mpvSurfacePanel.Handle;
                 mpvPlayer = new MpvPlayer(hwnd, path);
                 usingMpv = true;
                 mpvLoaded = false;
@@ -1865,7 +1887,6 @@ namespace QuickLook
                 if (trimBtn != null) trimBtn.Visibility = Visibility.Collapsed;
                 if (rotateBtn != null) rotateBtn.Visibility = Visibility.Collapsed;
                 if (loadingText != null) loadingText.Visibility = Visibility.Collapsed;
-                ShowMpvLoading();
                 Log.Write("mpv start: " + path);
                 return true;
             }
