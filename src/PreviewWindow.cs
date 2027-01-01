@@ -909,6 +909,23 @@ namespace QuickLook
             if (stage != null)
             {
                 imageScrollBars = new AutoHideScrollBars();
+                imageScrollBars.ThumbDragged += delegate(bool vertical, double ratio)
+                {
+                    if (stage == null || pic == null || imagePanTransform == null) return;
+                    double sw = stage.ActualWidth, sh = stage.ActualHeight;
+                    if (sw <= 1 || sh <= 1 || pic.ActualWidth <= 0 || pic.ActualHeight <= 0) return;
+                    if (vertical)
+                    {
+                        double maxPanY = Math.Max(0, (pic.ActualHeight * imageZoom - sh) / 2);
+                        imagePanTransform.Y = maxPanY - 2 * maxPanY * ratio;
+                    }
+                    else
+                    {
+                        double maxPanX = Math.Max(0, (pic.ActualWidth * imageZoom - sw) / 2);
+                        imagePanTransform.X = maxPanX - 2 * maxPanX * ratio;
+                    }
+                    UpdateImageScrollIndicators();
+                };
                 stage.Children.Add(imageScrollBars);
             }
             PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
@@ -1942,8 +1959,8 @@ namespace QuickLook
             double maxPanX = Math.Max(0, (pic.ActualWidth * imageZoom - sw) / 2);
             double maxPanY = Math.Max(0, (pic.ActualHeight * imageZoom - sh) / 2);
             bool needH = maxPanX > 1, needV = maxPanY > 1;
-            double hr = maxPanX > 0 ? (imagePanTransform.X + maxPanX) / (2 * maxPanX) : 0;
-            double vr = maxPanY > 0 ? (imagePanTransform.Y + maxPanY) / (2 * maxPanY) : 0;
+            double hr = maxPanX > 0 ? (maxPanX - imagePanTransform.X) / (2 * maxPanX) : 0;
+            double vr = maxPanY > 0 ? (maxPanY - imagePanTransform.Y) / (2 * maxPanY) : 0;
             double hView = maxPanX > 0 ? sw / (sw + 2 * maxPanX) : 1;
             double vView = maxPanY > 0 ? sh / (sh + 2 * maxPanY) : 1;
             imageScrollBars.FlashManual(needV, vr, vView, needH, hr, hView);
@@ -2808,3 +2825,4 @@ namespace QuickLook
         }
     }
 }
+

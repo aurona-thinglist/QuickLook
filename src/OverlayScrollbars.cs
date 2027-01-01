@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -9,8 +10,8 @@ namespace QuickLook
 {
     /// <summary>
     /// Slim semi-transparent scrollbars drawn over a ScrollViewer (auto mode) or driven manually
-    /// (image zoom/pan). They flash while the content scrolls and fade out shortly after.
-    /// Purely indicative: hit-test invisible, so drag-to-pan keeps working everywhere.
+    /// (image zoom/pan). The thumbs are draggable. They flash while scrolling and fade out shortly
+    /// after; the empty area is not hit-testable so drag-to-pan still works everywhere else.
     /// </summary>
     public sealed class AutoHideScrollBars : Grid
     {
@@ -19,15 +20,24 @@ namespace QuickLook
         readonly Border vTrack, vThumb, hTrack, hThumb;
         readonly DispatcherTimer hideTimer;
 
+        // Geometry of the bars as last laid out (used for thumb dragging).
+        bool hasV, hasH;
+        double vTrackTop, vTrackH, vThumbH;
+        double hTrackLeft, hTrackW, hThumbW;
+        double vRatioCur, hRatioCur;
+        bool draggingThumb;
+        bool draggingVertical;
+        double dragStartMouse, dragStartRatio;
+        double dragSpan;
+
         public AutoHideScrollBars()
         {
-            IsHitTestVisible = false;
+            Background = null;
             ClipToBounds = true;
-            Background = Brushes.Transparent;
             Opacity = 0;
 
             canvas = new Canvas();
-            canvas.IsHitTestVisible = false;
+            canvas.Background = null;
             Children.Add(canvas);
 
             SolidColorBrush trackBrush = new SolidColorBrush(Color.FromArgb(0x24, 0x5A, 0x5A, 0x64));
@@ -55,6 +65,15 @@ namespace QuickLook
             canvas.Children.Add(hThumb);
             vTrack.Visibility = vThumb.Visibility = hTrack.Visibility = hThumb.Visibility = Visibility.Collapsed;
 
+            vThumb.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                BeginThumbDrag(true, e, (UIElement)s);
+            };
+            hThumb.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                BeginThumbDrag(false, e, (UIElement)s);
+            };
+
             hideTimer = new DispatcherTimer(DispatcherPriority.Background);
             hideTimer.Interval = TimeSpan.FromMilliseconds(650);
             hideTimer.Tick += delegate
@@ -81,6 +100,9 @@ namespace QuickLook
             sv.SizeChanged += delegate { UpdateBars(); };
         }
 
+        /// <summary>Raised while a thumb is dragged in manual mode: vertical? and 0..1 scroll ratio.</summary>
+        public event Action<bool, double> ThumbDragged;
+
         /// <summary>Auto mode: recompute thumb geometry from the attached ScrollViewer.</summary>
         public void UpdateBars()
         {
@@ -95,7 +117,7 @@ namespace QuickLook
             Apply(needV, vr, vh / Math.Max(1, eh), needH, hr, vw / Math.Max(1, ew));
         }
 
-        /// <summary>Manual mode: show the bars for a pan/zoom gesture.</summary>
+        /// <summary>Manual mode: show the bars for a pan/zoom gesture (ratios are scroll-position based).</summary>
         public void FlashManual(bool needV, double vOffsetRatio, double vViewportRatio,
                                 bool needH, double hOffsetRatio, double hViewportRatio)
         {
@@ -105,10 +127,85 @@ namespace QuickLook
 
         public void HideNow()
         {
+            draggingThumb = false;
             hideTimer.Stop();
             BeginAnimation(OpacityProperty, null);
             Opacity = 0;
             HideBars();
+        }
+
+        void BeginThumbDrag(bool vertical, MouseButtonEventArgs e, UIElement source)
+        {
+            draggingThumb = true;
+            draggingVertical = vertical;
+            dragStartMouse = e.GetPosition(this).Y;
+            if (!vertical) dragStartMouse = e.GetPosition(this).X;
+            dragStartRatio = vertical ? vRatioCur : hRatioCur;
+            dragSpan = vertical ? (vTrackH - vThumbH) : (hTrackW - hThumbW);
+            if (dragSpan < 1) dragSpan = 1;
+            hideTimer.Stop();
+            BeginAnimation(OpacityProperty, null);
+            Opacity = 1;
+            source.CaptureMouse();
+            e.Handled = true;
+            MouseMove += OnThumbDragMove;
+            MouseLeftButtonUp += OnThumbDragUp;
+        }
+
+        void OnThumbDragMove(object sender, MouseEventArgs e)
+        {
+            if (!draggingThumb) return;
+            if (e.LeftButton != MouseButtonState.Pressed) { EndThumbDrag(); return; }
+            double pos = draggingVertical ? e.GetPosition(this).Y : e.GetPosition(this).X;
+            double ratio = dragStartRatio + (pos - dragStartMouse) / dragSpan;
+            if (ratio < 0) ratio = 0;
+            if (ratio > 1) ratio = 1;
+            if (draggingVertical)
+            {
+                vRatioCur = ratio;
+                if (sv != null)
+                {
+                    double range = sv.ExtentHeight - sv.ViewportHeight;
+                    if (range > 0) sv.ScrollToVerticalOffset(range * ratio);
+                    UpdateBars();
+                }
+                else if (ThumbDragged != null)
+                {
+                    ThumbDragged(true, ratio);
+                }
+            }
+            else
+            {
+                hRatioCur = ratio;
+                if (sv != null)
+                {
+                    double range = sv.ExtentWidth - sv.ViewportWidth;
+                    if (range > 0) sv.ScrollToHorizontalOffset(range * ratio);
+                    UpdateBars();
+                }
+                else if (ThumbDragged != null)
+                {
+                    ThumbDragged(false, ratio);
+                }
+            }
+            e.Handled = true;
+        }
+
+        void OnThumbDragUp(object sender, MouseButtonEventArgs e)
+        {
+            EndThumbDrag();
+            e.Handled = true;
+        }
+
+        void EndThumbDrag()
+        {
+            if (!draggingThumb) return;
+            draggingThumb = false;
+            MouseMove -= OnThumbDragMove;
+            MouseLeftButtonUp -= OnThumbDragUp;
+            IInputElement cap = Mouse.Captured;
+            if (cap != null) cap.ReleaseMouseCapture();
+            if (hasV || hasH) hideTimer.Start();
         }
 
         void ShowBars()
@@ -117,7 +214,7 @@ namespace QuickLook
             hideTimer.Stop();
             BeginAnimation(OpacityProperty, null);
             Opacity = 1;
-            hideTimer.Start();
+            if (!draggingThumb) hideTimer.Start();
         }
 
         bool HasAnyBar()
@@ -127,12 +224,17 @@ namespace QuickLook
 
         void FadeOut()
         {
-            if (Opacity <= 0.01) return;
+            if (draggingThumb) return;
+            if (Opacity <= 0.01) { HideBars(); return; }
             DoubleAnimation a = new DoubleAnimation(Opacity, 0.0, TimeSpan.FromMilliseconds(220));
             a.Completed += delegate
             {
-                BeginAnimation(OpacityProperty, null);
-                Opacity = 0;
+                if (Opacity < 0.02)
+                {
+                    BeginAnimation(OpacityProperty, null);
+                    Opacity = 0;
+                    HideBars();
+                }
             };
             BeginAnimation(OpacityProperty, a);
         }
@@ -143,6 +245,8 @@ namespace QuickLook
             if (w <= 1 || h <= 1) { HideBars(); return; }
             vTrack.Visibility = vThumb.Visibility = needV ? Visibility.Visible : Visibility.Collapsed;
             hTrack.Visibility = hThumb.Visibility = needH ? Visibility.Visible : Visibility.Collapsed;
+            hasV = needV;
+            hasH = needH;
             if (!needV && !needH) return;
 
             const double bar = 8.0, thick = 5.0, inset = 3.0, crossGap = 4.0;
@@ -151,16 +255,21 @@ namespace QuickLook
                 double trackX = w - bar - inset;
                 double trackY = inset;
                 double trackH = Math.Max(0, h - inset * 2 - (needH ? bar + crossGap : 0));
-                if (trackH < 1) { vTrack.Visibility = vThumb.Visibility = Visibility.Collapsed; }
+                if (trackH < 1) { vTrack.Visibility = vThumb.Visibility = Visibility.Collapsed; hasV = false; }
                 else
                 {
                     double thumbH = Math.Max(26, trackH * Clamp01(vView));
                     if (thumbH > trackH) thumbH = trackH;
+                    double ratio = Clamp01(vRatio);
+                    vRatioCur = ratio;
+                    vTrackTop = trackY;
+                    vTrackH = trackH;
+                    vThumbH = thumbH;
                     Canvas.SetLeft(vTrack, trackX);
                     Canvas.SetTop(vTrack, trackY);
                     vTrack.Height = trackH;
                     Canvas.SetLeft(vThumb, trackX + (bar - thick) / 2.0);
-                    Canvas.SetTop(vThumb, trackY + (trackH - thumbH) * Clamp01(vRatio));
+                    Canvas.SetTop(vThumb, trackY + (trackH - thumbH) * ratio);
                     vThumb.Height = thumbH;
                 }
             }
@@ -169,15 +278,20 @@ namespace QuickLook
                 double trackX = inset;
                 double trackY = h - bar - inset;
                 double trackW = Math.Max(0, w - inset * 2 - (needV ? bar + crossGap : 0));
-                if (trackW < 1) { hTrack.Visibility = hThumb.Visibility = Visibility.Collapsed; }
+                if (trackW < 1) { hTrack.Visibility = hThumb.Visibility = Visibility.Collapsed; hasH = false; }
                 else
                 {
                     double thumbW = Math.Max(26, trackW * Clamp01(hView));
                     if (thumbW > trackW) thumbW = trackW;
+                    double ratio = Clamp01(hRatio);
+                    hRatioCur = ratio;
+                    hTrackLeft = trackX;
+                    hTrackW = trackW;
+                    hThumbW = thumbW;
                     Canvas.SetLeft(hTrack, trackX);
                     Canvas.SetTop(hTrack, trackY);
                     hTrack.Width = trackW;
-                    Canvas.SetLeft(hThumb, trackX + (trackW - thumbW) * Clamp01(hRatio));
+                    Canvas.SetLeft(hThumb, trackX + (trackW - thumbW) * ratio);
                     Canvas.SetTop(hThumb, trackY + (bar - thick) / 2.0);
                     hThumb.Width = thumbW;
                 }
@@ -193,6 +307,7 @@ namespace QuickLook
 
         void HideBars()
         {
+            hasV = hasH = false;
             vTrack.Visibility = vThumb.Visibility = hTrack.Visibility = hThumb.Visibility = Visibility.Collapsed;
         }
     }
