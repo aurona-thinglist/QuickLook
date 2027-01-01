@@ -25,6 +25,7 @@ namespace QuickLook
         static Mutex mutex;
         static EventWaitHandle showTipEvent;
         static KeyboardController controller;
+        static PreviewWindow prewarmWindow;
         static WF.NotifyIcon tray;
         static Icon trayIcon;
         static Popup trayPopup;
@@ -175,35 +176,23 @@ namespace QuickLook
                     Glass.Prewarm();
                     ShellContext.Prewarm();
 
-                    // Warm PreviewWindow construction / XAML without ever showing it.
+                    // Warm the real preview window (XAML, layout, first render target) once, then
+                    // hide it and keep it alive. It is fully transparent, off-screen and never
+                    // activated, so it cannot be seen; prewarmMode skips the open animation.
                     System.Collections.Generic.List<VideoItem> warmItems = new System.Collections.Generic.List<VideoItem>();
                     warmItems.Add(new VideoItem(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app.ico")));
                     PreviewWindow warm = new PreviewWindow(warmItems, 0, true);
-                    warm = null;
-                    // Show a tiny, fully transparent window once so WPF has created its first
-                    // window / render target before the user presses Space. It must stay invisible:
-                    // the earlier version reused PreviewWindow here and briefly flashed it on screen.
-                    Window warmWin = new Window();
-                    warmWin.WindowStyle = WindowStyle.None;
-                    warmWin.Background = System.Windows.Media.Brushes.Transparent;
-                    warmWin.ShowInTaskbar = false;
-                    warmWin.ShowActivated = false;
-                    warmWin.Topmost = false;
-                    warmWin.WindowStartupLocation = WindowStartupLocation.Manual;
-                    warmWin.Left = -30000;
-                    warmWin.Top = -30000;
-                    warmWin.Width = 320;
-                    warmWin.Height = 240;
-                    warmWin.Opacity = 0;
-                    warmWin.Show();
-                    DispatcherTimer closePrewarm = new DispatcherTimer(DispatcherPriority.Background);
-                    closePrewarm.Interval = TimeSpan.FromMilliseconds(300);
-                    closePrewarm.Tick += delegate
-                    {
-                        closePrewarm.Stop();
-                        try { warmWin.Close(); } catch { }
-                    };
-                    closePrewarm.Start();
+                    warm.ShowInTaskbar = false;
+                    warm.Topmost = false;
+                    warm.ShowActivated = false;
+                    warm.WindowStartupLocation = WindowStartupLocation.Manual;
+                    warm.Left = -30000;
+                    warm.Top = -30000;
+                    warm.Opacity = 0;
+                    warm.Show();
+                    // Keep it shown at Opacity 0 (not closed/hidden): closing it would tear down the
+                    // warm media/render state before the first real preview uses it.
+                    prewarmWindow = warm;
                     Log.Write("prewarmed in " + (Environment.TickCount - pw0) + "ms");
                 }
                 catch (Exception ex)

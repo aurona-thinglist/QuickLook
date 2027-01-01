@@ -2966,6 +2966,7 @@ namespace QuickLook
             stack.HorizontalAlignment = HorizontalAlignment.Center;
             scroll.Content = stack;
             Children.Add(scroll);
+            Children.Add(new AutoHideScrollBars(scroll));
 
             SizeChanged += delegate { ApplySizes(); };
             Loaded += delegate { ApplySizes(); ApplyVisibility(); };

@@ -600,6 +600,14 @@ namespace QuickLook
 
             Loaded += delegate
             {
+                if (prewarmMode)
+                {
+                    // Keep the warm-up window at Opacity 0 (no open animation) so it is never
+                    // visible even if WPF clamps its off-screen position. Do not load anything:
+                    // this window only exists to warm XAML / layout / the first render target.
+                    Opacity = 0;
+                    return;
+                }
                 Opacity = 0;
                 RunContentScaleAnimation(startScale, 1.0, 240, false);
 
@@ -798,6 +806,10 @@ namespace QuickLook
                 {
                     if (officeScroll.Visibility == Visibility.Visible) FitOfficeContent();
                 };
+                if (stage != null)
+                {
+                    stage.Children.Add(new AutoHideScrollBars(officeScroll));
+                }
             }
             bubbleLayer = (Canvas)fe.FindName("BubbleLayer");
             timeBubble = (Border)fe.FindName("TimeBubble");
@@ -1581,8 +1593,9 @@ namespace QuickLook
             }
             else
             {
-                officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
-                officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                // Use the overlay auto-hiding scrollbars instead of the classic always-visible bars.
+                officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
+                officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
                 officeScale = 1;
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FitOfficeContent));
             }
