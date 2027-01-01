@@ -641,6 +641,10 @@ namespace QuickLook
             if (glass != null) glassBg.Source = glass;
 
             WireEvents();
+            if (!initialIsImage && !initialIsOffice && !initialIsAudio)
+            {
+                ApplyVideoOrientation(mediaW, mediaH);
+            }
             titleText.Text = items[index].Name;
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateTitleTooltip));
             Log.Write("preview ready in " + (Environment.TickCount - t0) + "ms");
