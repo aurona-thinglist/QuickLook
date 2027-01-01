@@ -175,6 +175,7 @@ namespace QuickLook
                 {
                     Glass.Prewarm();
                     ShellContext.Prewarm();
+                    WordXps.Prewarm();
 
                     // Warm the real preview window (XAML, layout, first render target) once, then
                     // hide it and keep it alive. It is fully transparent, off-screen and never
@@ -211,6 +212,7 @@ namespace QuickLook
 
             app.Run();
 
+            try { WordXps.Shutdown(); } catch { }
             controller.Stop();
             DisposeTray();
             Log.Write("QuickLook exited.");
@@ -478,6 +480,7 @@ namespace QuickLook
                 exitRow.MouseLeftButtonUp += delegate
                 {
                     popup.IsOpen = false;
+                    try { WordXps.Shutdown(); } catch { }
                     System.Windows.Application.Current.Shutdown();
                 };
                 panel.Children.Add(exitRow);

@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 
 $root = $PSScriptRoot
 $src  = Join-Path $root 'src'
@@ -9,7 +9,7 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw 'csc.exe not found' }
 
 # Resolve WPF / C# references from the GAC.
-$refNames = @('PresentationFramework','PresentationCore','WindowsBase','System.Xaml','UIAutomationClient','UIAutomationTypes')
+$refNames = @('PresentationFramework','PresentationCore','WindowsBase','System.Xaml','UIAutomationClient','UIAutomationTypes','ReachFramework','System.Printing')
 $cscArgs = @()
 foreach ($r in $refNames) {
     $asm = [System.Reflection.Assembly]::LoadWithPartialName($r)
@@ -83,6 +83,8 @@ using System.Reflection;
         [System.IO.File]::WriteAllText($readme, $rd2, (New-Object System.Text.UTF8Encoding($false)))
         Copy-Item $readme (Join-Path $dist 'README.md') -Force
     }
+    $changelog = Join-Path $root 'CHANGELOG.md'
+    if (Test-Path $changelog) { Copy-Item $changelog (Join-Path $dist 'CHANGELOG.md') -Force }
     Write-Host "version -> $version"
 }
 

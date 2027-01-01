@@ -473,6 +473,7 @@ namespace QuickLook
         IntPtr explorerWindow;
         ScrollViewer officeScroll;
         OfficePageViewer officeViewer;
+        int officeGeneration;
         Border glassVeil;
         double officeScale = 1;
         bool isOffice;
@@ -1335,6 +1336,22 @@ namespace QuickLook
                     return;
                 }
             }
+            if (isOffice && officeScroll != null && officeScroll.Content is OfficeXpsViewer)
+            {
+                OfficeXpsViewer xv = (OfficeXpsViewer)officeScroll.Content;
+                if (e.Key == Key.PageDown || e.Key == Key.Right || e.Key == Key.Down)
+                {
+                    e.Handled = true;
+                    xv.NextPage();
+                    return;
+                }
+                if (e.Key == Key.PageUp || e.Key == Key.Left || e.Key == Key.Up)
+                {
+                    e.Handled = true;
+                    xv.PreviousPage();
+                    return;
+                }
+            }
             if (isOffice && officeViewer != null)
             {
                 try
@@ -1459,6 +1476,7 @@ namespace QuickLook
         void LoadItem(int i)
         {
             CancelConvert();
+            officeGeneration++;
             if (imageScrollBars != null) imageScrollBars.HideNow();
             index = i;
             VideoItem item = items[index];
@@ -2285,6 +2303,7 @@ namespace QuickLook
                 if (officeScroll == null) return;
                 if (officeScroll.Content is OfficePageViewer) return;
                 if (officeScroll.Content is OfficeFlowViewer) return;
+                if (officeScroll.Content is OfficeXpsViewer) return;
                 FrameworkElement fe = officeScroll.Content as FrameworkElement;
                 if (fe == null) return;
                 double natural = fe.Width;
@@ -2358,7 +2377,6 @@ namespace QuickLook
             ApplyAudioBackdrop(false);
         footerRow.Height = new GridLength(0);
         if (footer != null) footer.Visibility = Visibility.Collapsed;
-            loadingText.Visibility = Visibility.Collapsed;
             videoBox.Visibility = Visibility.Collapsed;
             videoBox.Opacity = 1;
             imageBox.Visibility = Visibility.Collapsed;
@@ -2375,6 +2393,39 @@ namespace QuickLook
             officeScroll.Visibility = Visibility.Visible;
             officeScroll.Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
             SetOfficeChrome(true);
+            string cachedXps;
+            if (WordXps.IsAvailable() && OfficePreview.NeedsWordLayout(item.Path) && !WordXps.TryGetCached(item.Path, out cachedXps))
+            {
+                loadingText.Visibility = Visibility.Visible;
+                Panel.SetZIndex(loadingText, 100);
+                officeScroll.Visibility = Visibility.Collapsed;
+                officeScroll.Content = null;
+                officeViewer = null;
+                if (convertPanel != null) convertPanel.Visibility = Visibility.Collapsed;
+                int gen = ++officeGeneration;
+                string src = item.Path;
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    WordXps.GetOrConvert(src);
+                    if (gen != officeGeneration) return;
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (gen != officeGeneration || !IsVisible) return;
+                        try { FinishLoadOffice(item); }
+                        catch (Exception ex) { Log.Write("office load failed: " + ex.Message); }
+                    }));
+                });
+                return;
+            }
+            FinishLoadOffice(item);
+            return;
+        }
+
+        void FinishLoadOffice(VideoItem item)
+        {
+            loadingText.Visibility = Visibility.Collapsed;
+            if (convertPanel != null) convertPanel.Visibility = Visibility.Collapsed;
+            officeScroll.Visibility = Visibility.Visible;
             string officeExt = System.IO.Path.GetExtension(item.Path).ToLowerInvariant();
             bool legacyOffice = (officeExt == ".doc" || officeExt == ".xls" || officeExt == ".ppt");
             try
@@ -2398,12 +2449,18 @@ namespace QuickLook
 
             officeViewer = officeScroll.Content as OfficePageViewer;
             OfficeFlowViewer flowViewer = officeScroll.Content as OfficeFlowViewer;
+            OfficeXpsViewer xpsViewer = officeScroll.Content as OfficeXpsViewer;
             if (officeViewer != null)
             {
                 officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
                 officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
             }
             else if (flowViewer != null)
+            {
+                officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            }
+            else if (xpsViewer != null)
             {
                 officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
                 officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
@@ -2435,6 +2492,14 @@ namespace QuickLook
                 double winH = Math.Min(wa5.Height * 0.92, 1200);
                 double aspect = flowViewer.PageWidthValue / Math.Max(1, flowViewer.PageHeightValue);
                 double winW = Math.Min(wa5.Width * 0.86, (winH - 58) * aspect);
+                ApplyTargetSize(Math.Max(320, winW), Math.Max(240, winH));
+            }
+            else if (xpsViewer != null)
+            {
+                Rect wa6 = SystemParameters.WorkArea;
+                double winH = Math.Min(wa6.Height * 0.92, 1200);
+                double aspect = xpsViewer.PageWidthValue / Math.Max(1, xpsViewer.PageHeightValue);
+                double winW = Math.Min(wa6.Width * 0.86, (winH - 58) * aspect);
                 ApplyTargetSize(Math.Max(320, winW), Math.Max(240, winH));
             }
             else if (officeScroll.Content is LegacyPreviewHost)

@@ -42,7 +42,15 @@ namespace QuickLook
             string ext = Path.GetExtension(path).ToLowerInvariant();
             try
             {
-                if (ext == ".docx") return BuildDocxFlow(path, dark);
+                if (ext == ".docx")
+                {
+                    if (WordXps.IsAvailable() && NeedsWordLayout(path))
+                    {
+                        string xps = WordXps.GetOrConvert(path);
+                        if (!string.IsNullOrEmpty(xps) && File.Exists(xps)) return new OfficeXpsViewer(xps);
+                    }
+                    return BuildDocxFlow(path, dark);
+                }
                 if (ext == ".xlsx") return BuildXlsx(path, dark);
                 if (ext == ".pptx") return BuildPptx(path, dark);
                 if (ext == ".pdf") return BuildPdf(path, dark);
@@ -64,6 +72,40 @@ namespace QuickLook
             return Notice("无法预览该文件。", dark);
         }
 
+        public static bool NeedsWordLayout(string path)
+        {
+            if (!string.Equals(Path.GetExtension(path), ".docx", StringComparison.OrdinalIgnoreCase)) return false;
+            try
+            {
+                using (ZipArchive zip = OpenZip(path))
+                {
+                    XDocument doc = LoadEntry(zip, "word/document.xml");
+                    if (doc == null || doc.Root == null) return false;
+                    if (doc.Descendants(W + "tbl").Any()) return true;
+                    if (doc.Descendants(WP + "anchor").Any()) return true;
+                    if (doc.Descendants(WP + "inline").Any()) return true;
+                    if (doc.Descendants(W + "numPr").Any()) return true;
+                    if (doc.Descendants(W + "instrText").Any()) return true;
+                    if (doc.Descendants(W + "fldChar").Any()) return true;
+                    if (doc.Descendants(W + "pict").Any()) return true;
+                    if (doc.Descendants(W + "framePr").Any()) return true;
+                    if (doc.Descendants(W + "commentReference").Any()) return true;
+                    if (doc.Descendants(W + "object").Any()) return true;
+                    if (doc.Descendants(W + "txbxContent").Any()) return true;
+                    if (doc.Descendants(W + "sectPr").Count() > 1) return true;
+                    if (doc.Descendants(W + "headerReference").Any()) return true;
+                    if (doc.Descendants(W + "footerReference").Any()) return true;
+                    if (doc.Descendants(W + "footnoteReference").Any()) return true;
+                    if (doc.Descendants(W + "endnoteReference").Any()) return true;
+                    foreach (XElement cols in doc.Descendants(W + "cols"))
+                    {
+                        if (Num(Attr(cols, W, "num"), 1) > 1) return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
         // ------------------------------------------------------------ shared helpers
 
         static Color Fg(bool dark)
@@ -247,6 +289,7 @@ namespace QuickLook
         class RProps
         {
             public string Font;
+            public string LatinFont;
             public double? SizePt;
             public bool? Bold;
             public bool? Italic;
@@ -257,7 +300,7 @@ namespace QuickLook
             public RProps Clone()
             {
                 RProps c = new RProps();
-                c.Font = Font; c.SizePt = SizePt; c.Bold = Bold; c.Italic = Italic;
+                c.Font = Font; c.LatinFont = LatinFont; c.SizePt = SizePt; c.Bold = Bold; c.Italic = Italic;
                 c.Underline = Underline; c.Color = Color; c.Highlight = Highlight;
                 return c;
             }
@@ -266,6 +309,7 @@ namespace QuickLook
             {
                 if (o == null) return;
                 if (o.Font != null) Font = o.Font;
+                if (o.LatinFont != null) LatinFont = o.LatinFont;
                 if (o.SizePt.HasValue) SizePt = o.SizePt;
                 if (o.Bold.HasValue) Bold = o.Bold;
                 if (o.Italic.HasValue) Italic = o.Italic;
@@ -290,7 +334,7 @@ namespace QuickLook
             {
                 PProps c = new PProps();
                 c.StyleId = StyleId; c.Align = Align; c.BeforePx = BeforePx; c.AfterPx = AfterPx;
-                c.IndentLeftPx = IndentLeftPx; c.FirstLinePx = FirstLinePx; c.LinePx = LinePx;
+                c.IndentLeftPx = IndentLeftPx; c.FirstLinePx = FirstLinePx; c.LinePx = LinePx; c.LineAuto = LineAuto;
                 return c;
             }
 
@@ -329,6 +373,7 @@ namespace QuickLook
             public string DefaultParaStyle;
             public RProps ResolvedR = new RProps();
             public double GridLinePx;
+            public bool UseSavedPageBreaks = true;
             public string ThemeMajorLatin;
             public string ThemeMajorEa;
             public string ThemeMinorLatin;
@@ -466,13 +511,14 @@ namespace QuickLook
             XElement fonts = rPr.Element(W + "rFonts");
             if (fonts != null)
             {
-                string f = Attr(fonts, W, "eastAsia");
-                if (string.IsNullOrEmpty(f)) f = ThemeFont(ctx, Attr(fonts, W, "eastAsiaTheme"), true);
-                if (string.IsNullOrEmpty(f)) f = Attr(fonts, W, "ascii");
-                if (string.IsNullOrEmpty(f)) f = ThemeFont(ctx, Attr(fonts, W, "asciiTheme"), false);
-                if (string.IsNullOrEmpty(f)) f = Attr(fonts, W, "hAnsi");
-                if (string.IsNullOrEmpty(f)) f = ThemeFont(ctx, Attr(fonts, W, "hAnsiTheme"), false);
-                if (!string.IsNullOrEmpty(f) && !f.StartsWith("+")) p.Font = f;
+                string ea = Attr(fonts, W, "eastAsia");
+                if (string.IsNullOrEmpty(ea)) ea = ThemeFont(ctx, Attr(fonts, W, "eastAsiaTheme"), true);
+                string latin = Attr(fonts, W, "ascii");
+                if (string.IsNullOrEmpty(latin)) latin = ThemeFont(ctx, Attr(fonts, W, "asciiTheme"), false);
+                if (string.IsNullOrEmpty(latin)) latin = Attr(fonts, W, "hAnsi");
+                if (string.IsNullOrEmpty(latin)) latin = ThemeFont(ctx, Attr(fonts, W, "hAnsiTheme"), false);
+                if (!string.IsNullOrEmpty(ea) && !ea.StartsWith("+")) p.Font = ea;
+                if (!string.IsNullOrEmpty(latin) && !latin.StartsWith("+")) p.LatinFont = latin;
             }
             XElement sz = rPr.Element(W + "sz");
             if (sz != null) p.SizePt = Num(Attr(sz, W, "val"), 0) / 2.0;
@@ -590,6 +636,7 @@ namespace QuickLook
                     if (type == "paragraph" && ctx.DefaultParaStyle == null) ctx.DefaultParaStyle = id;
                 }
             }
+            if (ctx.DefaultR.Font == null && ctx.DefaultR.LatinFont != null) ctx.DefaultR.Font = ctx.DefaultR.LatinFont;
             if (ctx.DefaultR.Font == null) ctx.DefaultR.Font = "SimSun";
             if (!ctx.DefaultR.SizePt.HasValue) ctx.DefaultR.SizePt = 10.5;
         }
@@ -703,6 +750,7 @@ namespace QuickLook
                 XDocument doc = LoadEntry(zip, "word/document.xml");
                 if (doc == null || doc.Root == null) return null;
                 DxContext ctx = new DxContext();
+            ctx.UseSavedPageBreaks = false;
                 ctx.Zip = zip;
                 ctx.Dark = dark;
                 ctx.Rels = LoadRels(zip, "word/document.xml");
@@ -912,7 +960,7 @@ namespace QuickLook
 
         static void ApplyRunProps(Run run, RProps props, DxContext ctx)
         {
-            run.FontFamily = new FontFamily(ResolveFont(ctx, props.Font));
+            run.FontFamily = new FontFamily(ResolveFont(ctx, props.Font != null ? props.Font : props.LatinFont));
             if (props.SizePt.HasValue) run.FontSize = props.SizePt.Value * PtPx;
             if (props.Bold == true) run.FontWeight = FontWeights.Bold;
             if (props.Italic == true) run.FontStyle = FontStyles.Italic;
@@ -1138,7 +1186,7 @@ namespace QuickLook
                     else if (bottomSpec.Set && bottomSpec.Thickness > 0) bc = bottomSpec.Color;
                     cell.BorderBrush = new SolidColorBrush(ThemeColor(bc, ctx.Dark));
 
-                    cell.Padding = new Thickness(cellPadL, 2, cellPadR, 2);
+                    cell.Padding = new Thickness(cellPadL, 0, cellPadR, 0);
                     string vAlign = tcPr != null ? Attr(tcPr.Element(W + "vAlign"), W, "val") : null;
                     if (vAlign == "center") cell.VerticalAlignment = VerticalAlignment.Center;
                     else if (vAlign == "bottom") cell.VerticalAlignment = VerticalAlignment.Bottom;
@@ -1880,6 +1928,36 @@ namespace QuickLook
             public PptStyle OtherStyle = new PptStyle();
         }
 
+    internal sealed class SlidePaginator : DocumentPaginator
+    {
+        readonly List<Canvas> slides;
+        Size pageSize;
+
+        public SlidePaginator(List<Canvas> slides, Size pageSize)
+        {
+            this.slides = slides ?? new List<Canvas>();
+            this.pageSize = pageSize;
+        }
+
+        public override bool IsPageCountValid { get { return true; } }
+        public override int PageCount { get { return slides.Count; } }
+        public override Size PageSize
+        {
+            get { return pageSize; }
+            set { pageSize = value; }
+        }
+        public override IDocumentPaginatorSource Source { get { return null; } }
+
+        public override DocumentPage GetPage(int pageNumber)
+        {
+            if (pageNumber < 0 || pageNumber >= slides.Count) return null;
+            Canvas c = slides[pageNumber];
+            c.Measure(pageSize);
+            c.Arrange(new Rect(new Point(0, 0), pageSize));
+            c.UpdateLayout();
+            return new DocumentPage(c, pageSize, new Rect(new Point(0, 0), pageSize), new Rect(new Point(0, 0), pageSize));
+        }
+    }
         static UIElement BuildPptx(string path, bool dark)
         {
             using (ZipArchive zip = OpenZip(path))
@@ -1923,9 +2001,7 @@ namespace QuickLook
                 }
                 if (slideEntries.Count == 0) return Notice("幻灯片内容缺失。", dark);
 
-                StackPanel list = new StackPanel();
-                list.Margin = new Thickness(14);
-                list.Width = slideWpx + 28;
+                List<Canvas> slides = new List<Canvas>();
                 for (int i = 0; i < slideEntries.Count; i++)
                 {
                     PptCtx pc = new PptCtx();
@@ -1942,25 +2018,9 @@ namespace QuickLook
                     canvas.ClipToBounds = true;
                     RenderSlide(zip, slideEntries[i], canvas, pc);
 
-                    Border frame = new Border();
-                    frame.Background = Brushes.Transparent;
-                    frame.BorderBrush = new SolidColorBrush(ThemeColor(Color.FromArgb(60, 128, 128, 128), dark));
-                    frame.BorderThickness = new Thickness(1);
-                    frame.CornerRadius = new CornerRadius(4);
-                    frame.Margin = new Thickness(0, 0, 0, 14);
-                    frame.HorizontalAlignment = HorizontalAlignment.Center;
-                    frame.Child = canvas;
-                    list.Children.Add(frame);
-
-                    TextBlock lbl = new TextBlock();
-                    lbl.Text = "幻灯片 " + (i + 1);
-                    lbl.Foreground = new SolidColorBrush(ThemeColor(Color.FromRgb(0x73, 0x73, 0x7A), dark));
-                    lbl.FontSize = 11;
-                    lbl.HorizontalAlignment = HorizontalAlignment.Center;
-                    lbl.Margin = new Thickness(0, -8, 0, 6);
-                    list.Children.Add(lbl);
+                    slides.Add(canvas);
                 }
-                return list;
+                return new OfficePageViewer(new SlidePaginator(slides, new Size(slideWpx, slideHpx)), slideWpx, slideHpx);
             }
         }
 
@@ -2361,6 +2421,7 @@ namespace QuickLook
                 XDocument doc = LoadEntry(zip, "word/document.xml");
                 if (doc == null || doc.Root == null) return null;
                 DxContext ctx = new DxContext();
+            ctx.UseSavedPageBreaks = false;
                 ctx.Zip = zip;
                 ctx.Dark = dark;
                 ctx.Rels = LoadRels(zip, "word/document.xml");
@@ -2447,6 +2508,23 @@ namespace QuickLook
             }
         }
 
+        static Dictionary<string, double> naturalLineCache = new Dictionary<string, double>();
+        static double NaturalLineHeightPx(string font, double sizePx)
+        {
+            string key = font + "|" + sizePx.ToString("R");
+            double v;
+            if (naturalLineCache.TryGetValue(key, out v)) return v;
+            double factor = 1.35;
+            try
+            {
+                FontFamily ff = new FontFamily(font);
+                if (ff.LineSpacing > 0.1 && ff.LineSpacing < 4.0) factor = ff.LineSpacing;
+            }
+            catch { }
+            v = factor * sizePx;
+            naturalLineCache[key] = v;
+            return v;
+        }
         static Paragraph MakeFlowParagraph(string font, double sizePx, FontWeight fw, FontStyle fs, Color fc, TextAlignment ta, Thickness margin, double textIndent, double lineHeight)
         {
             Paragraph para = new Paragraph();
@@ -2501,6 +2579,35 @@ namespace QuickLook
             }
         }
 
+        static double ParagraphNaturalLineHeightPx(XElement p, DxContext ctx, RProps baseR)
+        {
+            double max = NaturalLineHeightPx(ResolveFont(ctx, baseR.Font != null ? baseR.Font : baseR.LatinFont), (baseR.SizePt.HasValue ? baseR.SizePt.Value : 10.5) * PtPx);
+            foreach (XElement r in p.Descendants(W + "r"))
+            {
+                if (r.Ancestors(W + "p").FirstOrDefault() != p) continue;
+                RProps props = baseR.Clone();
+                XElement rPr = r.Element(W + "rPr");
+                if (rPr != null)
+                {
+                    XElement rs = rPr.Element(W + "rStyle");
+                    if (rs != null)
+                    {
+                        string id = Attr(rs, W, "val");
+                        if (id != null && ctx.Styles.ContainsKey(id))
+                        {
+                            List<StyleDef> chain = new List<StyleDef>();
+                            ResolveStyleChain(ctx, id, chain);
+                            foreach (StyleDef d in chain) props.Apply(d.R);
+                        }
+                    }
+                    props.Apply(ParseRPr(rPr, ctx));
+                }
+                double sz = (props.SizePt.HasValue ? props.SizePt.Value : 10.5) * PtPx;
+                double h = NaturalLineHeightPx(ResolveFont(ctx, props.Font != null ? props.Font : props.LatinFont), sz);
+                if (h > max) max = h;
+            }
+            return max;
+        }
         static List<Paragraph> RenderFlowParagraphs(XElement p, DxContext ctx, double rightMargin, bool inCell)
         {
             PProps pp = ctx.DefaultP.Clone();
@@ -2513,7 +2620,7 @@ namespace QuickLook
             if (styleId != null) ApplyParaStyle(ctx, styleId, baseR, pp);
             pp.Apply(inline);
 
-            string font = ResolveFont(ctx, baseR.Font);
+            string font = ResolveFont(ctx, baseR.Font != null ? baseR.Font : baseR.LatinFont);
             double sizePx = (baseR.SizePt.HasValue ? baseR.SizePt.Value : 10.5) * PtPx;
             FontWeight fw = baseR.Bold == true ? FontWeights.Bold : FontWeights.Normal;
             FontStyle fs = baseR.Italic == true ? FontStyles.Italic : FontStyles.Normal;
@@ -2544,8 +2651,17 @@ namespace QuickLook
             }
             else if (ctx.GridLinePx > 0)
             {
-                // Word uses two grid lines per text line for single-spaced Chinese text; table cells default to 1.15 lines.
-                lineHeight = ctx.GridLinePx * (inCell ? 1.15 : 2.0);
+                if (inCell)
+                {
+                    lineHeight = ctx.GridLinePx * 1.15;
+                }
+                else
+                {
+                    // Word snaps a single-spaced line to the document grid: PingFang lands on two grid lines, DengXian/SimSun on one.
+                    double natural = ParagraphNaturalLineHeightPx(p, ctx, baseR) * 1.03;
+                    lineHeight = Math.Ceiling(natural / ctx.GridLinePx - 0.001) * ctx.GridLinePx;
+                    if (lineHeight < ctx.GridLinePx) lineHeight = ctx.GridLinePx;
+                }
             }
 
             FlowWriter w = new FlowWriter();
@@ -2606,7 +2722,7 @@ namespace QuickLook
                 XName n = child.Name;
                 if (n == W + "lastRenderedPageBreak")
                 {
-                    w.Break();
+                    if (ctx.UseSavedPageBreaks) w.Break();
                 }
                 else if (n == W + "t") AddFlowText(w.Cur.Inlines, child.Value, props, ctx);
                 else if (n == W + "tab") AddFlowText(w.Cur.Inlines, "\t", props, ctx);
@@ -2695,7 +2811,7 @@ namespace QuickLook
         {
             if (text == null) return;
             Run run = new Run(text);
-            run.FontFamily = new FontFamily(ResolveFont(ctx, props.Font));
+            run.FontFamily = new FontFamily(ResolveFont(ctx, props.Font != null ? props.Font : props.LatinFont));
             if (props.SizePt.HasValue) run.FontSize = props.SizePt.Value * PtPx;
             if (props.Bold == true) run.FontWeight = FontWeights.Bold;
             if (props.Italic == true) run.FontStyle = FontStyles.Italic;
@@ -2824,7 +2940,7 @@ namespace QuickLook
 
                     TableCell cell = new TableCell();
                     cell.ColumnSpan = span;
-                    cell.Padding = new Thickness(cellPadL, 2, cellPadR, 2);
+                    cell.Padding = new Thickness(cellPadL, 0, cellPadR, 0);
                     cell.BorderThickness = new Thickness(0);
                     Borders tcB = null;
                     if (tcPr != null)
@@ -3091,6 +3207,37 @@ namespace QuickLook
         public double PageHeightValue { get { return PageHeight; } }
         public int PageCount { get { return count; } }
 
+        public int CurrentPageIndex
+        {
+            get
+            {
+                try
+                {
+                    double ph = PageHeight * (ActualWidth / PageWidth * zoomLevel) + GapHeight;
+                    if (ph <= 0 || count <= 0) return 0;
+                    int i = (int)(scroll.VerticalOffset / ph);
+                    if (i < 0) i = 0;
+                    if (i >= count) i = count - 1;
+                    return i;
+                }
+                catch { return 0; }
+            }
+        }
+
+        public void GoToPage(int index)
+        {
+            try
+            {
+                if (count <= 0) return;
+                double ph = PageHeight * (ActualWidth / PageWidth * zoomLevel) + GapHeight;
+                if (ph <= 0) return;
+                if (index < 0) index = 0;
+                if (index >= count) index = count - 1;
+                scroll.ScrollToVerticalOffset(index * ph);
+            }
+            catch { }
+        }
+
         public OfficeFlowViewer(FlowDocument live, FlowDocument images, double pageWidth, double pageHeight)
         {
             liveDoc = live;
@@ -3218,6 +3365,7 @@ namespace QuickLook
                 img.Width = pageW;
                 img.Height = pageH;
             }
+
             foreach (UIElement child in stack.Children)
             {
                 Border gap = child as Border;
@@ -3433,6 +3581,8 @@ namespace QuickLook
         readonly List<BitmapSource> images;
         readonly Dictionary<int, BitmapSource> cache = new Dictionary<int, BitmapSource>();
         readonly List<Image> pageImages = new List<Image>();
+        readonly List<Canvas> pageOverlays = new List<Canvas>();
+        Func<int, Canvas> pageOverlayFactory;
         readonly int count;
         double zoomLevel = 1;
         double lastScale = -1;
@@ -3445,12 +3595,49 @@ namespace QuickLook
         public double PageWidthValue { get { return PageWidth; } }
         public double PageHeightValue { get { return PageHeight; } }
         public int PageCount { get { return count; } }
+
+        public int CurrentPageIndex
+        {
+            get
+            {
+                try
+                {
+                    double ph = PageHeight * (ActualWidth / PageWidth * zoomLevel) + GapHeight;
+                    if (ph <= 0 || count <= 0) return 0;
+                    int i = (int)(scroll.VerticalOffset / ph);
+                    if (i < 0) i = 0;
+                    if (i >= count) i = count - 1;
+                    return i;
+                }
+                catch { return 0; }
+            }
+        }
+
+        public void GoToPage(int index)
+        {
+            try
+            {
+                if (count <= 0) return;
+                double ph = PageHeight * (ActualWidth / PageWidth * zoomLevel) + GapHeight;
+                if (ph <= 0) return;
+                if (index < 0) index = 0;
+                if (index >= count) index = count - 1;
+                scroll.ScrollToVerticalOffset(index * ph);
+            }
+            catch { }
+        }
         public double PageWidthPublic { get { return PageWidth; } }
         public double PageHeightPublic { get { return PageHeight; } }
 
         public OfficePageViewer(DocumentPaginator pag, double pageWidth, double pageHeight)
+            : this(pag, pageWidth, pageHeight, null)
+        {
+        }
+
+        public OfficePageViewer(DocumentPaginator pag, double pageWidth, double pageHeight, Func<int, Canvas> overlayFactory)
         {
             paginator = pag;
+            pageOverlayFactory = overlayFactory;
             int c = 0;
             try { c = pag.PageCount; } catch { c = 0; }
             count = c;
@@ -3552,7 +3739,28 @@ namespace QuickLook
                 Image img = new Image();
                 img.Stretch = Stretch.Fill;
                 img.Source = images != null && i < images.Count ? images[i] : null;
-                page.Child = img;
+                Grid pageRoot = new Grid();
+                pageRoot.Background = Brushes.White;
+                pageRoot.ClipToBounds = true;
+                pageRoot.Children.Add(img);
+                if (pageOverlayFactory != null)
+                {
+                    try
+                    {
+                        Canvas overlay = pageOverlayFactory(i);
+                        if (overlay != null)
+                        {
+                            overlay.Width = PageWidth;
+                            overlay.Height = PageHeight;
+                            overlay.HorizontalAlignment = HorizontalAlignment.Left;
+                            overlay.VerticalAlignment = VerticalAlignment.Top;
+                            pageRoot.Children.Add(overlay);
+                            pageOverlays.Add(overlay);
+                        }
+                    }
+                    catch { }
+                }
+                page.Child = pageRoot;
                 pageImages.Add(img);
                 stack.Children.Add(page);
 
@@ -3587,6 +3795,10 @@ namespace QuickLook
             {
                 img.Width = pageW;
                 img.Height = pageH;
+            }
+            foreach (Canvas ov in pageOverlays)
+            {
+                ov.LayoutTransform = new ScaleTransform(s, s);
             }
             foreach (UIElement child in stack.Children)
             {

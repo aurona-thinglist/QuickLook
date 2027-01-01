@@ -13,14 +13,15 @@ Windows 文件快览工具：在资源管理器或桌面上选中文件，按空
   - 音频：mp3 / wav / m4a / aac / flac / wma / ogg / opus 等（取决于系统解码器）
   - 图片：jpg / png / gif / bmp / tif / webp / RAW（DNG / CR3 / CR2 / NEF / ARW / ORF / RW2 / RAF 等）
   - 文本：txt / text / log / md / csv / tsv / json / xml / ini / cfg / conf / yaml / yml / toml / srt / vtt / properties / nfo（UTF-8 / UTF-16 / GBK 自动识别）
-  - Office：.docx / .xlsx / .pptx（内置解析，无需 Office）、.pdf、.doc / .xls / .ppt（需本机安装 Microsoft Office，直接调用 Office 预览组件）
+  - Office：.docx / .xlsx / .pptx（简单版式内置解析，无需 Office；表格、页眉页脚、列表等复杂 Word 版式会调用本机 Word 导出 XPS 后预览，需要安装 Microsoft Word，转换结果会缓存）、.pdf、.doc / .xls / .ppt（需本机安装 Microsoft Office，直接调用 Office 预览组件）
   - AV1 等 WPF 播放器不支持的视频编码：用自带 libmpv 直接硬解播放（1080p 不转码）；仍打不开时自动用 ffmpeg 转 720p H.264 预览（首次约 10 秒，缓存后秒开）
 - 预览窗口：
   - 左上角 × 关闭；右上角全屏、裁剪（视频）、旋转、用默认应用打开
   - 视频：底部快退 10 秒 / 播放 / 快进 10 秒、进度条、音量
   - 音频：窗口中间显示专辑封面（没有封面时显示音符图标）与时长，透明磨砂质感的纯色渐变背景（不截取桌面）；底部播放条与视频一致，支持后退/前进 15 秒、播放暂停、进度、时间与音量；默认窗口 800×430，封面区更紧凑
   - 文本：白底显示（参照 Word 预览），按窗口宽度自动换行、可滚动、可选中复制；超过 4 MB 只显示前 4 MB
-  - Word / PDF：页面竖向连续滚动、页与页之间有分隔条，Ctrl+滚轮或触控板捏合缩放；Word 按文档的页面设置、边距、首行缩进、行距（文档网格）和字体排版，分页与 Word 一致，可直接拖选文字并按 Ctrl+C 复制（不再显示拖动手掌）；PDF 放大后可拖动平移
+  - Word：页面竖向连续滚动、页与页之间有分隔条，Ctrl+滚轮或触控板捏合缩放；简单版式按文档的页面设置、边距、首行缩进、行距（文档网格）和字体排版，分页与 Word 一致；表格、页眉页脚、列表等复杂版式用本机 Word 导出 XPS 后整页显示，缩放顺滑，并叠透明文字层，可直接拖选文字并按 Ctrl+C 复制（不再显示拖动手掌）；首次处理复杂版式需要本机安装 Microsoft Word
+  - PDF / PPT：页面竖向连续滚动、页与页之间有分隔条，Ctrl+滚轮或触控板捏合缩放；PPT 默认窗口按幻灯片实际比例适配；PDF/PPT 放大后可拖动平移
   - 竖屏视频：底部自动隐藏快退 / 快进按钮，给进度条留更多宽度（参考 macOS 速览）
   - 窗口边缘和四角可拖动改变大小，内容按比例自适应
   - 界面字体：全局使用苹方（安装包自带 fonts\pingfang.ttf）
@@ -44,7 +45,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File build_installer.ps1
 ```
 
-- 源码在 `src\`：`Program.cs`（入口 / 托盘 / 单实例）、`KeyboardController.cs`（空格状态机）、`ShellContext.cs`（资源管理器选中读取）、`PreviewWindow.cs`（预览窗口）、`OfficePreview.cs`（Office / PDF 渲染）、`LegacyPreview.cs`（旧版 Office 预览组件宿主）、`AboutDialog.cs`、`Theme.cs`、`Glass.cs`、`AppInfo.cs`、`Native.cs` 等。
+- 源码在 `src\`：`Program.cs`（入口 / 托盘 / 单实例）、`KeyboardController.cs`（空格状态机）、`ShellContext.cs`（资源管理器选中读取）、`PreviewWindow.cs`（预览窗口）、`OfficePreview.cs`（Office / PDF 渲染）、`WordXps.cs`（复杂 Word 的 XPS 导出、缓存与显示）、`XpsTextLayer.cs`（XPS 透明可选文字层）、`LegacyPreview.cs`（旧版 Office 预览组件宿主）、`AboutDialog.cs`、`Theme.cs`、`Glass.cs`、`AppInfo.cs`、`Native.cs` 等。
 - 安装器源码在 `installer\`：`InstallerProgram.cs`、`InstallerCore.cs`、`InstallerWindow.cs`。
 - 主程序使用 .NET Framework 4.8 + csc（C# 5）编译，不依赖第三方 .NET 库；AV1 等 WPF 播放器不支持的编码用 `dist\tools\libmpv-2.dll`（mpv，GPLv2+，源码：https://github.com/mpv-player/mpv ）直接播放；裁剪 / 旋转写回视频以及转码兜底依赖 `dist\tools\ffmpeg.exe`。
 
