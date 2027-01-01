@@ -1450,7 +1450,9 @@ namespace QuickLook
         void LoadVideo(VideoItem item)
         {
             ApplyAudioBackdrop(false);
-            ApplyVideoOrientation(0, 0);
+            int preW = 0, preH = 0;
+            try { ShellContext.GetMediaSize(item.Path, out preW, out preH); } catch { }
+            ApplyVideoOrientation(preW, preH);
             footerRow.Height = new GridLength(58);
         if (footer != null) footer.Visibility = Visibility.Visible;
             officeViewer = null;
