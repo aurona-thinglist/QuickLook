@@ -184,6 +184,29 @@ namespace QuickLook
             return false;
         }
 
+        public static bool IsAudio(string path)
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            switch (ext)
+            {
+                case ".mp3":
+                case ".wav":
+                case ".wma":
+                case ".m4a":
+                case ".m4b":
+                case ".aac":
+                case ".flac":
+                case ".ogg":
+                case ".oga":
+                case ".opus":
+                case ".ape":
+                case ".aiff":
+                case ".aif":
+                    return true;
+            }
+            return false;
+        }
+
         public static bool IsImage(string path)
         {
             string ext = Path.GetExtension(path).ToLowerInvariant();

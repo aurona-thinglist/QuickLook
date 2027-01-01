@@ -231,7 +231,7 @@ namespace QuickLook
               <Grid Width='26' Height='26'>
                 <Path Data='M 8,4.3 A 10,10 0 0 0 13,23 M 13,23 A 10,10 0 0 0 18,4.3' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Stroke='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' StrokeThickness='2' StrokeStartLineCap='Round' StrokeEndLineCap='Round'/>
                 <Path Data='M 16.9,2.3 L 16.9,6.3 L 11.2,4.3 Z M 16.6,3.7 L 18.5,3.7 L 18.5,4.9 L 16.6,4.9 Z' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Fill='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}'/>
-                <TextBlock Text='10' FontFamily='Segoe UI' FontSize='8' FontWeight='Bold' Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='0,1,0,0'/>
+                <TextBlock x:Name='BackLabel' FontFamily='Segoe UI' FontSize='8' FontWeight='Bold' Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='0,1,0,0'/>
               </Grid>
             </Button>
             <Button x:Name='PlayBtn' Grid.Column='1' Style='{StaticResource IconButton}' Width='42' ToolTip='播放 / 暂停'>
@@ -243,7 +243,7 @@ namespace QuickLook
               <Grid Width='26' Height='26'>
                 <Path Data='M 8,4.3 A 10,10 0 0 0 13,23 M 13,23 A 10,10 0 0 0 18,4.3' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Stroke='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' StrokeThickness='2' StrokeStartLineCap='Round' StrokeEndLineCap='Round'/>
                 <Path Data='M 8.1,2.2 L 8.1,6.4 L 13.2,4.3 Z' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Fill='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}'/>
-                <TextBlock Text='10' FontFamily='Segoe UI' FontSize='8' FontWeight='Bold' Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='0,1,0,0'/>
+                <TextBlock x:Name='FwdLabel' FontFamily='Segoe UI' FontSize='8' FontWeight='Bold' Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='0,1,0,0'/>
               </Grid>
             </Button>
             <Grid x:Name='ProgressHost' Grid.Column='3' Height='22' Margin='10,0' Background='Transparent' VerticalAlignment='Center'>
@@ -350,6 +350,8 @@ namespace QuickLook
         bool mediaOpened;
         int openRetries;
         bool isImage;
+        bool isAudio;
+        int seekStep = 10;
         string defaultAppName = "默认应用";
 
         MediaElement player;
@@ -412,6 +414,11 @@ namespace QuickLook
         Button closeBtn;
         Grid videoControls;
         TextBlock imageInfo;
+        Grid audioBox;
+        TextBlock audioDurationText;
+        Border trackBg;
+        TextBlock back10Label;
+        TextBlock fwd10Label;
         TextBlock loadingText;
         Grid stage;
         Image glassBg;
@@ -517,8 +524,14 @@ namespace QuickLook
 
             bool initialIsImage = AppInfo.IsImage(items[index].Path);
             bool initialIsOffice = AppInfo.IsOffice(items[index].Path);
+            bool initialIsAudio = AppInfo.IsAudio(items[index].Path);
             int mediaW, mediaH;
-            if (initialIsOffice)
+            if (initialIsAudio)
+            {
+                mediaW = 900;
+                mediaH = 470;
+            }
+            else if (initialIsOffice)
             {
                 mediaW = 860;
                 mediaH = 420;
@@ -554,7 +567,15 @@ namespace QuickLook
             }
             Log.Write("t-media " + (Environment.TickCount - t0));
             double[] target;
-            if (initialIsOffice && IsDocPagePath(items[index].Path))
+            if (initialIsAudio)
+            {
+                double aw = Math.Min(wa.Width * 0.72, 900);
+                double ah = Math.Min(wa.Height * 0.68, 470);
+                if (aw < 420) aw = 420;
+                if (ah < 280) ah = 280;
+                target = new double[] { aw, ah };
+            }
+            else if (initialIsOffice && IsDocPagePath(items[index].Path))
             {
                 Rect wa2 = SystemParameters.WorkArea;
                 double ah = Math.Min(wa2.Height * 0.92, 1200);
@@ -743,6 +764,7 @@ namespace QuickLook
             footer = (Border)fe.FindName("Footer");
             progressHost = (Grid)fe.FindName("ProgressHost");
             trackFill = (Border)fe.FindName("TrackFill");
+            trackBg = (Border)fe.FindName("TrackBg");
             trackThumb = (Border)fe.FindName("TrackThumb");
             playBtn = (Button)fe.FindName("PlayBtn");
             playGlyph = (System.Windows.Shapes.Path)fe.FindName("PlayGlyph");
@@ -768,6 +790,8 @@ namespace QuickLook
                 };
             }
             back10Btn = (Button)fe.FindName("Back10Btn");
+            back10Label = (TextBlock)fe.FindName("BackLabel");
+            fwd10Label = (TextBlock)fe.FindName("FwdLabel");
             fwd10Btn = (Button)fe.FindName("Fwd10Btn");
             normalButtons = (StackPanel)fe.FindName("NormalButtons");
             trimButtons = (StackPanel)fe.FindName("TrimButtons");
@@ -859,8 +883,8 @@ namespace QuickLook
                 };
                 hoverPoll.Start();
             }
-            back10Btn.Click += delegate { SeekBy(-10); };
-            fwd10Btn.Click += delegate { SeekBy(10); };
+            back10Btn.Click += delegate { SeekBy(-seekStep); };
+            fwd10Btn.Click += delegate { SeekBy(seekStep); };
             trimResetBtn.Click += delegate { ExitTrimMode(); };
             trimDoneBtn.Click += delegate { OnTrimDone(); };
             trimCanvas.MouseLeftButtonDown += OnTrimMouseDown;
@@ -926,6 +950,8 @@ namespace QuickLook
                     UpdateImageScrollIndicators();
                 };
                 stage.Children.Add(imageScrollBars);
+                audioBox = BuildAudioBox();
+                stage.Children.Add(audioBox);
                 stage.SizeChanged += delegate { if (isImage) ClampImagePan(); };
             }
             PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
@@ -1229,11 +1255,11 @@ namespace QuickLook
                     break;
                 case Key.Left:
                     e.Handled = true;
-                    if (isImage) NavigateGrid(-1, 0); else SeekBy(-10);
+                    if (isImage) NavigateGrid(-1, 0); else SeekBy(-seekStep);
                     break;
                 case Key.Right:
                     e.Handled = true;
-                    if (isImage) NavigateGrid(1, 0); else SeekBy(10);
+                    if (isImage) NavigateGrid(1, 0); else SeekBy(seekStep);
                     break;
                 case Key.Up:
                     if (isImage) { e.Handled = true; NavigateGrid(0, -1); break; }
@@ -1297,7 +1323,7 @@ namespace QuickLook
                     }
                     else if (Environment.TickCount - arrowDownTick < 280)
                     {
-                        SeekBy(arrowRight ? 10 : -10);
+                        SeekBy(arrowRight ? seekStep : -seekStep);
                     }
                 }
             };
@@ -1318,6 +1344,7 @@ namespace QuickLook
             VideoItem item = items[index];
             isImage = AppInfo.IsImage(item.Path);
             isOffice = AppInfo.IsOffice(item.Path);
+            isAudio = AppInfo.IsAudio(item.Path);
             if (isImage && gridItems == null && items.Count == 1)
             {
                 SetupImageGrid();
@@ -1335,7 +1362,9 @@ namespace QuickLook
             errorPanel.Visibility = Visibility.Collapsed;
             pic.Source = null;
 
-            if (isOffice)
+            if (isAudio)
+                LoadAudio(item);
+            else if (isOffice)
                 LoadOffice(item);
             else if (isImage)
                 LoadImage(item);
@@ -1357,6 +1386,7 @@ namespace QuickLook
             officeScroll.Background = Brushes.Transparent;
             loadingText.Visibility = Visibility.Visible;
             videoBox.Visibility = Visibility.Visible;
+            videoBox.Opacity = 1;
             imageBox.Visibility = Visibility.Collapsed;
             videoControls.Visibility = Visibility.Visible;
             imageInfo.Visibility = Visibility.Collapsed;
@@ -1364,6 +1394,12 @@ namespace QuickLook
             playBtn.Visibility = Visibility.Visible;
             muteBtn.Visibility = Visibility.Visible;
 
+            if (audioBox != null) audioBox.Visibility = Visibility.Collapsed;
+            seekStep = 10;
+            UpdateSeekButtons(10);
+            if (rotateBtn != null) rotateBtn.Visibility = Visibility.Visible;
+            if (fullscreenBtn != null) fullscreenBtn.Visibility = Visibility.Visible;
+            ApplyVideoLook();
             player.Source = new Uri(item.Path);
             player.Position = TimeSpan.Zero;
             isPlaying = true;
@@ -1376,6 +1412,140 @@ namespace QuickLook
             }
         }
 
+        Grid BuildAudioBox()
+        {
+            Grid box = new Grid();
+            box.Visibility = Visibility.Collapsed;
+            box.HorizontalAlignment = HorizontalAlignment.Stretch;
+            box.VerticalAlignment = VerticalAlignment.Center;
+            box.Margin = new Thickness(40, 0, 40, 0);
+            box.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            box.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.1, GridUnitType.Star) });
+            Border art = new Border();
+            art.Width = 220;
+            art.Height = 220;
+            art.CornerRadius = new CornerRadius(22);
+            art.HorizontalAlignment = HorizontalAlignment.Center;
+            art.VerticalAlignment = VerticalAlignment.Center;
+            LinearGradientBrush gb = new LinearGradientBrush();
+            gb.StartPoint = new Point(0, 0);
+            gb.EndPoint = new Point(1, 1);
+            if (Theme.IsDark)
+            {
+                gb.GradientStops.Add(new GradientStop(Color.FromRgb(0x36, 0x36, 0x3E), 0));
+                gb.GradientStops.Add(new GradientStop(Color.FromRgb(0x2C, 0x2C, 0x33), 1));
+            }
+            else
+            {
+                gb.GradientStops.Add(new GradientStop(Color.FromRgb(0xF6, 0xF6, 0xF9), 0));
+                gb.GradientStops.Add(new GradientStop(Color.FromRgb(0xEB, 0xEB, 0xF0), 1));
+            }
+            art.Background = gb;
+            TextBlock note = new TextBlock();
+            note.Text = "\u266B";
+            note.FontFamily = new FontFamily("Segoe UI Symbol");
+            note.FontSize = 100;
+            note.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x7C, 0x7C, 0x86) : Color.FromRgb(0xC4, 0xC4, 0xCC));
+            note.HorizontalAlignment = HorizontalAlignment.Center;
+            note.VerticalAlignment = VerticalAlignment.Center;
+            note.Margin = new Thickness(0, 0, 0, 8);
+            art.Child = note;
+            Grid.SetColumn(art, 0);
+            box.Children.Add(art);
+            audioDurationText = new TextBlock();
+            audioDurationText.Text = "\u65F6\u95F4\uFF1A--:--";
+            audioDurationText.FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
+            audioDurationText.FontSize = 20;
+            audioDurationText.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0xE0, 0xE0, 0xE6) : Color.FromRgb(0x55, 0x55, 0x5C));
+            audioDurationText.VerticalAlignment = VerticalAlignment.Center;
+            audioDurationText.HorizontalAlignment = HorizontalAlignment.Left;
+            audioDurationText.Margin = new Thickness(14, 0, 0, 0);
+            Grid.SetColumn(audioDurationText, 1);
+            box.Children.Add(audioDurationText);
+            return box;
+        }
+        void ApplyAudioLook()
+        {
+            if (footer == null) return;
+            footerRow.Height = new GridLength(74);
+            footer.Visibility = Visibility.Visible;
+            footer.Margin = new Thickness(18, 0, 18, 10);
+            footer.CornerRadius = new CornerRadius(23);
+            footer.BorderThickness = new Thickness(0);
+            footer.BorderBrush = Brushes.Transparent;
+            footer.Background = new SolidColorBrush(Theme.IsDark
+                ? Color.FromArgb(0xB8, 0x3C, 0x3C, 0x44)
+                : Color.FromArgb(0xB8, 0x9B, 0x9B, 0xA2));
+            if (videoControls != null) videoControls.Margin = new Thickness(6, 0, 6, 0);
+            if (playBtn != null) playBtn.Foreground = Brushes.White;
+            if (back10Btn != null) back10Btn.Foreground = Brushes.White;
+            if (fwd10Btn != null) fwd10Btn.Foreground = Brushes.White;
+            if (muteBtn != null) muteBtn.Foreground = Brushes.White;
+            if (timeText != null) timeText.Foreground = new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF6));
+            if (trackBg != null) trackBg.Background = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
+            if (trackFill != null) trackFill.Background = Brushes.White;
+            if (trackThumb != null) trackThumb.Background = Brushes.White;
+        }
+        void ApplyVideoLook()
+        {
+            if (footer == null) return;
+            footer.Margin = new Thickness(0);
+            footer.CornerRadius = new CornerRadius(0);
+            footer.BorderThickness = new Thickness(0, 1, 0, 0);
+            footer.BorderBrush = new SolidColorBrush(Color.FromArgb(0x1A, 0x00, 0x00, 0x00));
+            if (videoControls != null) videoControls.Margin = new Thickness(0);
+            SetOfficeChrome(false);
+            if (playBtn != null) playBtn.ClearValue(Control.ForegroundProperty);
+            if (back10Btn != null) back10Btn.ClearValue(Control.ForegroundProperty);
+            if (fwd10Btn != null) fwd10Btn.ClearValue(Control.ForegroundProperty);
+            if (muteBtn != null) muteBtn.ClearValue(Control.ForegroundProperty);
+            if (timeText != null) timeText.Foreground = new SolidColorBrush(Color.FromRgb(0x63, 0x63, 0x66));
+            if (trackBg != null) trackBg.Background = new SolidColorBrush(Color.FromRgb(0xC7, 0xC7, 0xCC));
+            if (trackFill != null) trackFill.Background = new SolidColorBrush(Color.FromRgb(0x2C, 0x2C, 0x2E));
+            if (trackThumb != null) trackThumb.Background = new SolidColorBrush(Color.FromRgb(0x2C, 0x2C, 0x2E));
+        }
+        void UpdateSeekButtons(int seconds)
+        {
+            if (back10Label != null) back10Label.Text = seconds.ToString();
+            if (fwd10Label != null) fwd10Label.Text = seconds.ToString();
+            if (back10Btn != null) back10Btn.ToolTip = "\u540E\u9000 " + seconds + " \u79D2";
+            if (fwd10Btn != null) fwd10Btn.ToolTip = "\u524D\u8FDB " + seconds + " \u79D2";
+        }
+        void LoadAudio(VideoItem item)
+        {
+            footerRow.Height = new GridLength(74);
+            if (footer != null) footer.Visibility = Visibility.Visible;
+            officeViewer = null;
+            officeScroll.Visibility = Visibility.Collapsed;
+            officeScroll.Background = Brushes.Transparent;
+            loadingText.Visibility = Visibility.Collapsed;
+            videoBox.Visibility = Visibility.Visible;
+            videoBox.Opacity = 0;
+            imageBox.Visibility = Visibility.Collapsed;
+            videoControls.Visibility = Visibility.Visible;
+            imageInfo.Visibility = Visibility.Collapsed;
+            if (audioBox != null) audioBox.Visibility = Visibility.Visible;
+            if (trimBtn != null) trimBtn.Visibility = Visibility.Collapsed;
+            if (rotateBtn != null) rotateBtn.Visibility = Visibility.Collapsed;
+            if (playBtn != null) playBtn.Visibility = Visibility.Visible;
+            if (muteBtn != null) muteBtn.Visibility = Visibility.Visible;
+            if (fullscreenBtn != null) fullscreenBtn.Visibility = Visibility.Collapsed;
+            SetOfficeChrome(false);
+            ApplyAudioLook();
+            seekStep = 15;
+            UpdateSeekButtons(15);
+            if (audioDurationText != null) audioDurationText.Text = "\u65F6\u95F4\uFF1A--:--";
+            player.Source = new Uri(item.Path);
+            player.Position = TimeSpan.Zero;
+            isPlaying = true;
+            UpdatePlayGlyph();
+            if (IsLoaded)
+            {
+                player.Play();
+                Log.Write("LoadAudio play: " + item.Path);
+                StartOpenWatchdog();
+            }
+        }
         void SetupImageGrid()
         {
             if (gridItems != null || items.Count != 1) return;
@@ -1586,12 +1756,18 @@ namespace QuickLook
         if (footer != null) footer.Visibility = Visibility.Collapsed;
             loadingText.Visibility = Visibility.Collapsed;
             videoBox.Visibility = Visibility.Collapsed;
+            videoBox.Opacity = 1;
             imageBox.Visibility = Visibility.Collapsed;
             videoControls.Visibility = Visibility.Collapsed;
             imageInfo.Visibility = Visibility.Collapsed;
             trimBtn.Visibility = Visibility.Collapsed;
             playBtn.Visibility = Visibility.Collapsed;
             muteBtn.Visibility = Visibility.Collapsed;
+            if (audioBox != null) audioBox.Visibility = Visibility.Collapsed;
+            seekStep = 10;
+            UpdateSeekButtons(10);
+            if (rotateBtn != null) rotateBtn.Visibility = Visibility.Visible;
+            if (fullscreenBtn != null) fullscreenBtn.Visibility = Visibility.Visible;
             officeScroll.Visibility = Visibility.Visible;
             officeScroll.Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
             SetOfficeChrome(true);
@@ -1684,6 +1860,7 @@ namespace QuickLook
             SetOfficeChrome(false);
             loadingText.Visibility = Visibility.Collapsed;
             videoBox.Visibility = Visibility.Collapsed;
+            videoBox.Opacity = 1;
             imageBox.Visibility = Visibility.Visible;
             videoControls.Visibility = Visibility.Collapsed;
             imageInfo.Visibility = Visibility.Collapsed;
@@ -1691,6 +1868,11 @@ namespace QuickLook
             playBtn.Visibility = Visibility.Collapsed;
             muteBtn.Visibility = Visibility.Collapsed;
 
+            if (audioBox != null) audioBox.Visibility = Visibility.Collapsed;
+            seekStep = 10;
+            UpdateSeekButtons(10);
+            if (rotateBtn != null) rotateBtn.Visibility = Visibility.Visible;
+            if (fullscreenBtn != null) fullscreenBtn.Visibility = Visibility.Visible;
             pic.Source = null;
             string imagePath = item.Path;
             string imageName = item.Name;
@@ -1816,21 +1998,28 @@ namespace QuickLook
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateTitleTooltip));
             string meta;
             if (items.Count > 1) meta = string.Format("{0} / {1}", index + 1, items.Count);
-            else meta = "空格关闭";
-
+            else meta = "\u7A7A\u683C\u5173\u95ED";
+            if (isAudio)
+            {
+                TimeSpan durA = TimeSpan.Zero;
+                try { if (player.NaturalDuration.HasTimeSpan) durA = player.NaturalDuration.TimeSpan; } catch { }
+                string ma = "\u97F3\u9891";
+                if (durA > TimeSpan.Zero) ma += "   \u00B7   " + FormatDuration(durA);
+                subText.Text = ma;
+                return;
+            }
             if (!isImage && !isOffice)
             {
                 TimeSpan dur = TimeSpan.Zero;
                 try { if (player.NaturalDuration.HasTimeSpan) dur = player.NaturalDuration.TimeSpan; } catch { }
                 string res = player.NaturalVideoWidth > 0
-                    ? player.NaturalVideoWidth + " × " + player.NaturalVideoHeight
+                    ? player.NaturalVideoWidth + " \u00D7 " + player.NaturalVideoHeight
                     : "";
-                if (!string.IsNullOrEmpty(res)) meta += "   ·   " + res;
-                if (dur > TimeSpan.Zero) meta += "   ·   " + FormatDuration(dur);
+                if (!string.IsNullOrEmpty(res)) meta += "   \u00B7   " + res;
+                if (dur > TimeSpan.Zero) meta += "   \u00B7   " + FormatDuration(dur);
             }
             subText.Text = meta;
         }
-
         void OnMediaOpened(object sender, RoutedEventArgs e)
         {
             mediaOpened = true;
@@ -1838,16 +2027,23 @@ namespace QuickLook
             if (openWatchdog != null) openWatchdog.Stop();
             Log.Write("MediaOpened: " + (items.Count > index ? items[index].Name : "?") + " " + player.NaturalVideoWidth + "x" + player.NaturalVideoHeight);
             errorPanel.Visibility = Visibility.Collapsed;
-            videoBox.Visibility = Visibility.Visible;
-            int w = player.NaturalVideoWidth;
-            int h = player.NaturalVideoHeight;
-            if (w > 0 && h > 0)
+            if (isAudio)
             {
-                player.Width = w;
-                player.Height = h;
-                double a = ((angle % 360) + 360) % 360;
-                if (a == 90 || a == 270) { int t = w; w = h; h = t; }
-                AdjustWindowSize(w, h);
+                if (audioBox != null) audioBox.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                videoBox.Visibility = Visibility.Visible;
+                int w = player.NaturalVideoWidth;
+                int h = player.NaturalVideoHeight;
+                if (w > 0 && h > 0)
+                {
+                    player.Width = w;
+                    player.Height = h;
+                    double a = ((angle % 360) + 360) % 360;
+                    if (a == 90 || a == 270) { int t = w; w = h; h = t; }
+                    AdjustWindowSize(w, h);
+                }
             }
             UpdateHeader();
             UpdateProgress();
@@ -1856,21 +2052,27 @@ namespace QuickLook
                 player.Play();
             }
         }
-
         void OnMediaFailed(object sender, ExceptionRoutedEventArgs e)
         {
             if (openWatchdog != null) openWatchdog.Stop();
             loadingText.Visibility = Visibility.Collapsed;
             Log.Write("MediaFailed for " + (items.Count > index ? items[index].Path : "?") + " : " + (e.ErrorException == null ? "?" : e.ErrorException.Message));
             videoBox.Visibility = Visibility.Collapsed;
+            if (isAudio && audioBox != null) audioBox.Visibility = Visibility.Collapsed;
             errorPanel.Visibility = Visibility.Visible;
             string name = items.Count > index ? items[index].Name : "";
-            errorDetail.Text = name + "\n\n系统缺少能解码这个视频的组件。装一个 HEVC 视频扩展（Microsoft Store 搜 HEVC）或 AV1 扩展后重试；用 H.264 编码的 MP4 一般可以直接播放。";
+            if (isAudio)
+            {
+                errorDetail.Text = name + "\n\n\u65E0\u6CD5\u64AD\u653E\u8FD9\u4E2A\u97F3\u9891\u3002\u7CFB\u7EDF\u53EF\u80FD\u7F3A\u5C11\u5BF9\u5E94\u89E3\u7801\u5668\uFF08\u5982 FLAC / OGG \u53EF\u80FD\u9700\u8981\u5B89\u88C5\u6269\u5C55\uFF09\uFF0C\u6216\u6587\u4EF6\u5DF2\u635F\u574F\u3002";
+            }
+            else
+            {
+                errorDetail.Text = name + "\n\n\u7CFB\u7EDF\u7F3A\u5C11\u80FD\u89E3\u7801\u8FD9\u4E2A\u89C6\u9891\u7684\u7EC4\u4EF6\u3002\u88C5\u4E00\u4E2A HEVC \u89C6\u9891\u6269\u5C55\uFF08Microsoft Store \u641C HEVC\uFF09\u6216 AV1 \u6269\u5C55\u540E\u91CD\u8BD5\uFF1B\u7528 H.264 \u7F16\u7801\u7684 MP4 \u4E00\u822C\u53EF\u4EE5\u76F4\u63A5\u64AD\u653E\u3002";
+            }
             isPlaying = false;
             UpdatePlayGlyph();
             UpdateHeader();
         }
-
         void OnMediaEnded(object sender, RoutedEventArgs e)
         {
             Log.Write("MediaEnded at pos=" + player.Position + " durationKnown=" + player.NaturalDuration.HasTimeSpan);
@@ -2372,8 +2574,11 @@ namespace QuickLook
                 pos = total * dragRatio;
             }
             timeText.Text = FormatDuration(TimeSpan.FromMilliseconds(pos)) + " / " + FormatDuration(TimeSpan.FromMilliseconds(total));
+            if (isAudio && audioDurationText != null)
+            {
+                audioDurationText.Text = "\u65F6\u95F4\uFF1A" + (total > 0 ? FormatDuration(TimeSpan.FromMilliseconds(total)) : "--:--");
+            }
         }
-
         static string FormatDuration(TimeSpan t)
         {
             if (t.TotalHours >= 1)

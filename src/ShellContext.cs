@@ -40,7 +40,8 @@ namespace QuickLook
             ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".ico", ".webp",
             ".cr2", ".cr3", ".nef", ".nrw", ".arw", ".srf", ".sr2", ".dng", ".orf",
             ".rw2", ".raf", ".pef", ".srw", ".3fr", ".fff", ".iiq",
-            ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".pdf"
+            ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".pdf",
+            ".mp3", ".wav", ".wma", ".m4a", ".m4b", ".aac", ".flac", ".ogg", ".oga", ".opus", ".ape", ".aiff", ".aif"
         };
 
         static readonly HashSet<string> ShellTopLevelClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
