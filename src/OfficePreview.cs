@@ -284,6 +284,7 @@ namespace QuickLook
             public double? IndentLeftPx;
             public double? FirstLinePx;
             public double? LinePx;
+            public bool? LineAuto;
 
             public PProps Clone()
             {
@@ -303,6 +304,7 @@ namespace QuickLook
                 if (o.IndentLeftPx.HasValue) IndentLeftPx = o.IndentLeftPx;
                 if (o.FirstLinePx.HasValue) FirstLinePx = o.FirstLinePx;
                 if (o.LinePx.HasValue) LinePx = o.LinePx;
+                if (o.LineAuto.HasValue) LineAuto = o.LineAuto;
             }
         }
 
@@ -326,6 +328,11 @@ namespace QuickLook
             public PProps DefaultP = new PProps();
             public string DefaultParaStyle;
             public RProps ResolvedR = new RProps();
+            public double GridLinePx;
+            public string ThemeMajorLatin;
+            public string ThemeMajorEa;
+            public string ThemeMinorLatin;
+            public string ThemeMinorEa;
         }
 
         static bool? OnOff(XElement el)
@@ -363,7 +370,96 @@ namespace QuickLook
             return null;
         }
 
-        static RProps ParseRPr(XElement rPr)
+        static HashSet<string> installedFonts;
+        static bool IsFontInstalled(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            if (installedFonts == null)
+            {
+                installedFonts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    foreach (FontFamily ff in Fonts.SystemFontFamilies)
+                    {
+                        installedFonts.Add(ff.Source);
+                        foreach (string n in ff.FamilyNames.Values) installedFonts.Add(n);
+                    }
+                }
+                catch { }
+            }
+            return installedFonts.Contains(name);
+        }
+
+        static string ResolveFont(DxContext ctx, string name)
+        {
+            string f = name;
+            if (string.IsNullOrEmpty(f))
+                f = ctx != null ? (string.IsNullOrEmpty(ctx.ThemeMinorEa) ? ctx.ThemeMinorLatin : ctx.ThemeMinorEa) : null;
+            if (string.IsNullOrEmpty(f)) f = "SimSun";
+            string low = f.ToLowerInvariant();
+            if (low.StartsWith(".") && (low.Contains("萍方") || low.Contains("蘋方") || low.Contains("pingfang")))
+            {
+                string pf = Theme.UiFontString;
+                if (!string.IsNullOrEmpty(pf) && pf.StartsWith("file:")) return pf;
+                return "PingFang SC";
+            }
+            if (low.StartsWith(".") || !IsFontInstalled(f))
+            {
+                f = "SimSun";
+            }
+            return f;
+        }
+        static string ThemeFont(DxContext ctx, string theme, bool eastAsia)
+        {
+            if (string.IsNullOrEmpty(theme) || ctx == null) return null;
+            bool major = theme.StartsWith("major", StringComparison.OrdinalIgnoreCase);
+            string ea = major ? ctx.ThemeMajorEa : ctx.ThemeMinorEa;
+            string latin = major ? ctx.ThemeMajorLatin : ctx.ThemeMinorLatin;
+            return eastAsia ? (string.IsNullOrEmpty(ea) ? latin : ea) : latin;
+        }
+
+        static void LoadDocxTheme(DxContext ctx)
+        {
+            try
+            {
+                XDocument tx = LoadEntry(ctx.Zip, "word/theme/theme1.xml");
+                if (tx == null || tx.Root == null) return;
+                foreach (string name in new string[] { "majorFont", "minorFont" })
+                {
+                    XElement f = tx.Root.Descendants(A + name).FirstOrDefault();
+                    if (f == null) continue;
+                    string latin = null, ea = null;
+                    XElement le = f.Element(A + "latin");
+                    if (le != null) latin = Attr(le, "typeface");
+                    XElement ee = f.Element(A + "ea");
+                    if (ee != null) ea = Attr(ee, "typeface");
+                    if (string.IsNullOrEmpty(ea))
+                    {
+                        XElement hans = f.Elements(A + "font").FirstOrDefault(x => Attr(x, "script") == "Hans");
+                        if (hans != null) ea = Attr(hans, "typeface");
+                    }
+                    if (name == "majorFont")
+                    {
+                        ctx.ThemeMajorLatin = latin;
+                        ctx.ThemeMajorEa = ea;
+                    }
+                    else
+                    {
+                        ctx.ThemeMinorLatin = latin;
+                        ctx.ThemeMinorEa = ea;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        static string Attr(XElement el, string name)
+        {
+            if (el == null) return null;
+            XAttribute a = el.Attribute(name);
+            return a != null ? a.Value : null;
+        }
+        static RProps ParseRPr(XElement rPr, DxContext ctx)
         {
             RProps p = new RProps();
             if (rPr == null) return p;
@@ -371,8 +467,11 @@ namespace QuickLook
             if (fonts != null)
             {
                 string f = Attr(fonts, W, "eastAsia");
+                if (string.IsNullOrEmpty(f)) f = ThemeFont(ctx, Attr(fonts, W, "eastAsiaTheme"), true);
                 if (string.IsNullOrEmpty(f)) f = Attr(fonts, W, "ascii");
+                if (string.IsNullOrEmpty(f)) f = ThemeFont(ctx, Attr(fonts, W, "asciiTheme"), false);
                 if (string.IsNullOrEmpty(f)) f = Attr(fonts, W, "hAnsi");
+                if (string.IsNullOrEmpty(f)) f = ThemeFont(ctx, Attr(fonts, W, "hAnsiTheme"), false);
                 if (!string.IsNullOrEmpty(f) && !f.StartsWith("+")) p.Font = f;
             }
             XElement sz = rPr.Element(W + "sz");
@@ -426,8 +525,16 @@ namespace QuickLook
                 if (line != null)
                 {
                     string rule = Attr(sp, W, "lineRule");
-                    if (rule == null || rule == "auto") p.LinePx = Num(line, 240) / 240.0;
-                    else p.LinePx = Tw(line);
+                    if (rule == null || rule == "auto")
+                    {
+                        p.LinePx = Num(line, 240) / 240.0;
+                        p.LineAuto = true;
+                    }
+                    else
+                    {
+                        p.LinePx = Tw(line);
+                        p.LineAuto = false;
+                    }
                 }
             }
             XElement ind = pPr.Element(W + "ind");
@@ -446,10 +553,11 @@ namespace QuickLook
 
         static void LoadDocxStyles(DxContext ctx)
         {
+            LoadDocxTheme(ctx);
             XDocument sx = LoadEntry(ctx.Zip, "word/styles.xml");
             if (sx == null || sx.Root == null)
             {
-                ctx.DefaultR.Font = "Microsoft YaHei UI";
+                ctx.DefaultR.Font = "SimSun";
                 ctx.DefaultR.SizePt = 10.5;
                 return;
             }
@@ -457,7 +565,7 @@ namespace QuickLook
             if (dd != null)
             {
                 XElement rd = dd.Element(W + "rPrDefault");
-                if (rd != null) ctx.DefaultR.Apply(ParseRPr(rd.Element(W + "rPr")));
+                if (rd != null) ctx.DefaultR.Apply(ParseRPr(rd.Element(W + "rPr"), ctx));
                 XElement pd = dd.Element(W + "pPrDefault");
                 if (pd != null) ctx.DefaultP.Apply(ParsePPr(pd.Element(W + "pPr")));
             }
@@ -471,7 +579,7 @@ namespace QuickLook
                 if (nm != null) d.Name = Attr(nm, W, "val");
                 XElement bo = st.Element(W + "basedOn");
                 if (bo != null) d.BasedOn = Attr(bo, W, "val");
-                d.R = ParseRPr(st.Element(W + "rPr"));
+                d.R = ParseRPr(st.Element(W + "rPr"), ctx);
                 d.P = ParsePPr(st.Element(W + "pPr"));
                 d.TblPr = st.Element(W + "tblPr");
                 ctx.Styles[id] = d;
@@ -482,7 +590,7 @@ namespace QuickLook
                     if (type == "paragraph" && ctx.DefaultParaStyle == null) ctx.DefaultParaStyle = id;
                 }
             }
-            if (ctx.DefaultR.Font == null) ctx.DefaultR.Font = "Microsoft YaHei UI";
+            if (ctx.DefaultR.Font == null) ctx.DefaultR.Font = "SimSun";
             if (!ctx.DefaultR.SizePt.HasValue) ctx.DefaultR.SizePt = 10.5;
         }
 
@@ -613,6 +721,12 @@ namespace QuickLook
                     {
                         string wv = Attr(pgsz, W, "w");
                         if (wv != null) pw = Num(wv, pw);
+                    }
+                    XElement dg = sect.Element(W + "docGrid");
+                    if (dg != null)
+                    {
+                        string lp = Attr(dg, W, "linePitch");
+                        if (!string.IsNullOrEmpty(lp) && (Attr(dg, W, "type") == null || Attr(dg, W, "type") == "lines")) ctx.GridLinePx = Tw(lp);
                     }
                     XElement pgmar = sect.Element(W + "pgMar");
                     if (pgmar != null)
@@ -751,7 +865,7 @@ namespace QuickLook
                         foreach (StyleDef d in chain) props.Apply(d.R);
                     }
                 }
-                props.Apply(ParseRPr(rPr));
+                props.Apply(ParseRPr(rPr, ctx));
             }
 
             foreach (XElement child in r.Elements())
@@ -798,7 +912,7 @@ namespace QuickLook
 
         static void ApplyRunProps(Run run, RProps props, DxContext ctx)
         {
-            run.FontFamily = new FontFamily(props.Font != null ? props.Font : "Microsoft YaHei UI");
+            run.FontFamily = new FontFamily(ResolveFont(ctx, props.Font));
             if (props.SizePt.HasValue) run.FontSize = props.SizePt.Value * PtPx;
             if (props.Bold == true) run.FontWeight = FontWeights.Bold;
             if (props.Italic == true) run.FontStyle = FontStyles.Italic;
@@ -2267,6 +2381,12 @@ namespace QuickLook
                         string hv = Attr(pgsz, W, "h");
                         if (hv != null) ph = Num(hv, ph);
                     }
+                    XElement dg = sect.Element(W + "docGrid");
+                    if (dg != null)
+                    {
+                        string lp = Attr(dg, W, "linePitch");
+                        if (!string.IsNullOrEmpty(lp) && (Attr(dg, W, "type") == null || Attr(dg, W, "type") == "lines")) ctx.GridLinePx = Tw(lp);
+                    }
                     XElement pgmar = sect.Element(W + "pgMar");
                     if (pgmar != null)
                     {
@@ -2282,7 +2402,7 @@ namespace QuickLook
                 pageH = ph * TwipPx;
                 // Slightly narrower side margins than the document's (keeps tables in place,
                 // uses more of the page width for reading).
-                double mL = ml * TwipPx * 0.8, mR = mr * TwipPx * 0.8;
+                double mL = ml * TwipPx, mR = mr * TwipPx;
                 double mT = mt * TwipPx, mB = mb * TwipPx;
                 FlowDocument fd = new FlowDocument();
                 fd.PageWidth = pageW;
@@ -2305,7 +2425,9 @@ namespace QuickLook
             if (live == null) return Notice("文档内容缺失。", dark);
             FlowDocument images = BuildDocxFlowDocument(path, dark, out pageW, out pageH);
             if (images == null) images = live;
-            return new OfficeFlowViewer(live, images, pageW, pageH);
+            OfficeFlowViewer flow = new OfficeFlowViewer(live, images, pageW, pageH);
+            Log.Write("docx flow pages: " + flow.PageCount);
+            return flow;
         }
 
         class FlowWriter
@@ -2325,7 +2447,7 @@ namespace QuickLook
             }
         }
 
-        static Paragraph MakeFlowParagraph(string font, double sizePx, FontWeight fw, FontStyle fs, Color fc, TextAlignment ta, Thickness margin)
+        static Paragraph MakeFlowParagraph(string font, double sizePx, FontWeight fw, FontStyle fs, Color fc, TextAlignment ta, Thickness margin, double textIndent, double lineHeight)
         {
             Paragraph para = new Paragraph();
             para.FontFamily = new FontFamily(font);
@@ -2335,6 +2457,12 @@ namespace QuickLook
             para.Foreground = new SolidColorBrush(fc);
             para.TextAlignment = ta;
             para.Margin = margin;
+            if (textIndent != 0) para.TextIndent = textIndent;
+            if (lineHeight > 0)
+            {
+                para.LineHeight = lineHeight;
+                para.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+            }
             return para;
         }
 
@@ -2385,7 +2513,7 @@ namespace QuickLook
             if (styleId != null) ApplyParaStyle(ctx, styleId, baseR, pp);
             pp.Apply(inline);
 
-            string font = baseR.Font != null ? baseR.Font : "Microsoft YaHei UI";
+            string font = ResolveFont(ctx, baseR.Font);
             double sizePx = (baseR.SizePt.HasValue ? baseR.SizePt.Value : 10.5) * PtPx;
             FontWeight fw = baseR.Bold == true ? FontWeights.Bold : FontWeights.Normal;
             FontStyle fs = baseR.Italic == true ? FontStyles.Italic : FontStyles.Normal;
@@ -2403,13 +2531,28 @@ namespace QuickLook
                 after = Math.Min(after, 3);
             }
             double right = inCell ? 0 : Math.Max(0, rightMargin);
-            Thickness margin = new Thickness(left + Math.Max(0, first), before, right, after);
+            Thickness margin = new Thickness(left, before, right, after);
+            double lineHeight = 0;
+            if (pp.LinePx.HasValue)
+            {
+                if (pp.LineAuto == true)
+                {
+                    if (ctx.GridLinePx > 0) lineHeight = Math.Max(1.0, pp.LinePx.Value) * ctx.GridLinePx;
+                    else lineHeight = sizePx * 1.35 * Math.Max(1.0, pp.LinePx.Value);
+                }
+                else lineHeight = pp.LinePx.Value;
+            }
+            else if (ctx.GridLinePx > 0)
+            {
+                // Word uses two grid lines per text line for single-spaced Chinese text; table cells default to 1.15 lines.
+                lineHeight = ctx.GridLinePx * (inCell ? 1.15 : 2.0);
+            }
 
             FlowWriter w = new FlowWriter();
             w.AllowBreak = !inCell;
             w.Make = delegate
             {
-                return MakeFlowParagraph(font, sizePx, fw, fs, fc, ta, margin);
+                return MakeFlowParagraph(font, sizePx, fw, fs, fc, ta, margin, first, lineHeight);
             };
             w.Cur = w.Make();
             w.Result.Add(w.Cur);
@@ -2456,7 +2599,7 @@ namespace QuickLook
                         foreach (StyleDef d in chain) props.Apply(d.R);
                     }
                 }
-                props.Apply(ParseRPr(rPr));
+                props.Apply(ParseRPr(rPr, ctx));
             }
             foreach (XElement child in r.Elements())
             {
@@ -2523,7 +2666,7 @@ namespace QuickLook
                         foreach (StyleDef d in chain) props.Apply(d.R);
                     }
                 }
-                props.Apply(ParseRPr(rPr));
+                props.Apply(ParseRPr(rPr, ctx));
             }
             foreach (XElement child in r.Elements())
             {
@@ -2552,7 +2695,7 @@ namespace QuickLook
         {
             if (text == null) return;
             Run run = new Run(text);
-            run.FontFamily = new FontFamily(props.Font != null ? props.Font : "Microsoft YaHei UI");
+            run.FontFamily = new FontFamily(ResolveFont(ctx, props.Font));
             if (props.SizePt.HasValue) run.FontSize = props.SizePt.Value * PtPx;
             if (props.Bold == true) run.FontWeight = FontWeights.Bold;
             if (props.Italic == true) run.FontStyle = FontStyles.Italic;
@@ -3020,6 +3163,7 @@ namespace QuickLook
             liveViewer.HorizontalAlignment = HorizontalAlignment.Left;
             liveViewer.VerticalAlignment = VerticalAlignment.Top;
             liveViewer.Loaded += delegate { Dispatcher.BeginInvoke(new Action(delegate { CollapseViewerChrome(); }), DispatcherPriority.Loaded); };
+            liveViewer.RequestBringIntoView += delegate(object s, RequestBringIntoViewEventArgs e) { e.Handled = true; };
         }
 
         void BuildPages()

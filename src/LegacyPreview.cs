@@ -42,12 +42,19 @@ namespace QuickLook
         [PreserveSig] int Initialize([MarshalAs(UnmanagedType.Interface)] IStream pstream, uint grfMode);
     }
 
+    [ComImport, Guid("7f73be3f-fb79-493c-a6c7-7ee14e245841"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IInitializeWithItem
+    {
+        [PreserveSig] int Initialize([MarshalAs(UnmanagedType.IUnknown)] object psiItem, uint grfMode);
+    }
     internal static class LegacyPreview
     {
         public static LegacyPreviewHost Current;
 
         const string PreviewHandlerKey = @"ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}";
 
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+        internal static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
         internal static extern int SHCreateStreamOnFileEx(string pszFile, uint grfMode, uint dwAttributes, bool fCreate, IntPtr pstmTemplate, out IStream ppstm);
 
@@ -187,6 +194,30 @@ namespace QuickLook
                         {
                             Log.Write("legacy preview: SHCreateStreamOnFileEx hr=0x" + hr.ToString("X8"));
                         }
+                    }
+                }
+                if (!inited)
+                {
+                    IInitializeWithItem withItem = comObj as IInitializeWithItem;
+                    if (withItem != null)
+                    {
+                        Guid iid = new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe");
+                        object item = null;
+                        int hr = LegacyPreview.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out item);
+                        if (hr == 0 && item != null)
+                        {
+                            int hr3 = withItem.Initialize(item, 0);
+                            if (hr3 == 0) inited = true;
+                            else Log.Write("legacy preview: IInitializeWithItem.Initialize hr=0x" + hr3.ToString("X8"));
+                        }
+                        else
+                        {
+                            Log.Write("legacy preview: SHCreateItemFromParsingName hr=0x" + hr.ToString("X8"));
+                        }
+                    }
+                    else
+                    {
+                        Log.Write("legacy preview: no IInitializeWithItem");
                     }
                 }
                 if (!inited)
