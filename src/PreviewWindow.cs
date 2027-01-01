@@ -1878,7 +1878,7 @@ namespace QuickLook
             box.Visibility = Visibility.Collapsed;
             box.HorizontalAlignment = HorizontalAlignment.Stretch;
             box.VerticalAlignment = VerticalAlignment.Center;
-            box.Margin = new Thickness(16, 0, 24, 0);
+            box.Margin = new Thickness(40, 0, 24, 0);
             box.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             box.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
             Border art = new Border();
