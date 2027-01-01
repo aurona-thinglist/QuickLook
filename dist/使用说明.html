@@ -43,7 +43,7 @@
 <body>
   <div class="card">
     <h1>快览</h1>
-    <div class="sub">版本 1.6.0 &nbsp;·&nbsp; 作者：极光</div>
+    <div class="sub">版本 1.6.2 &nbsp;·&nbsp; 作者：极光</div>
 
     <p>Windows 文件快览工具：在资源管理器或桌面上选中文件，按 <span class="kbd">空格</span> 直接预览视频、音频、图片、Office 文档和文本，不用打开播放器，也不用离开当前文件夹。</p>
 
@@ -62,6 +62,7 @@
       <li>音频：中间显示专辑封面（没有封面时显示音符图标）与时长，底部播放条与视频一致，支持快退 / 前进 15 秒、播放暂停、进度、时间与音量。</li>
       <li>文本：白底显示（参照 Word 预览），自动识别 UTF-8 / UTF-16 / GBK 编码，按窗口宽度自动换行，可滚动、可选中复制；超过 4 MB 只显示前 4 MB。</li>
       <li>Word 预览：页面竖向连续滚动，按文档的页面尺寸、边距、首行缩进、行距和字体排版；简单版式直接排版，表格、页眉页脚、列表等复杂版式会调用本机 Word 导出 XPS 后显示（首次需要安装 Microsoft Word，结果会缓存）。缩放顺滑，可直接用鼠标拖选正文 / 表格文字，按 Ctrl+C 复制（不再显示拖动手掌）；滚轮上下滚动。</li>
+      <li>PDF 预览：页面连续滚动与缩放；文本型 PDF 可直接用鼠标拖选文字并按 Ctrl+C 复制（当前按页选择）；扫描件 / 纯图片 PDF 没有文本层，无法选择。</li>
       <li>音量按钮：<b>点按</b>切换静音；<b>鼠标悬停</b>弹出竖直音量条，拖动即可调节。</li>
       <li>标题过长会显示省略号，鼠标悬停可看完整文件名。</li>
     </ul>
@@ -83,6 +84,12 @@
 
     <h2>更新日志</h2>
     <ul>
+      <li><b>1.6.2</b>（2027-01-01）
+        <ul>
+          <li>Word / PDF 透明文字层：文字上显示文本光标，空白处恢复箭头；点击空白清除选区。</li>
+          <li>PDF 预览支持选择文字：引入 PDFium 提取文本层，文本型 PDF 可直接鼠标拖选、Ctrl+C 复制；扫描件 / 纯图片 PDF 没有文本层，仍需 OCR。</li>
+        </ul>
+      </li>
       <li><b>1.6.0</b>（2027-01-01）
         <ul>
           <li>新增文本预览：.txt / .log / .md / .csv / .json / .xml / .ini / .yaml 等纯文本，自动识别 UTF-8 / UTF-16 / GBK；白底显示（参照 Word 预览），自动换行、可滚动、可选中复制，大文件只显示前 4 MB。</li>
@@ -187,6 +194,6 @@
       </li>
     </ul>
   </div>
-  <p style="margin-top:24px;font-size:12px;color:#8e8e93;">第三方组件：ffmpeg（<a href="https://ffmpeg.org/">ffmpeg.org</a>，LGPL/GPL）、mpv / libmpv（<a href="https://mpv.io/">mpv.io</a>，GPLv2+，版权与许可见安装目录 tools\mpv-COPYING.txt）。</p>
+  <p style="margin-top:24px;font-size:12px;color:#8e8e93;">第三方组件：ffmpeg（<a href="https://ffmpeg.org/">ffmpeg.org</a>，LGPL/GPL）、mpv / libmpv（<a href="https://mpv.io/">mpv.io</a>，GPLv2+，版权与许可见安装目录 tools\mpv-COPYING.txt）、PDFium（<a href="https://pdfium.googlesource.com/pdfium/">pdfium.googlesource.com</a>，BSD-3-Clause，许可文件见安装目录 tools\pdfium-LICENSE.txt）。</p>
 </body>
 </html>

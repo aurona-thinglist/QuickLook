@@ -3064,7 +3064,7 @@ namespace QuickLook
                 }
                 if (load == null) return Notice("无法读取 PDF 文件。", dark);
                 object pdf = AwaitOp(load.Invoke(null, new object[] { winStream }), pdfType);
-                UIElement result = BuildPdfPages(pdf, pdfType, pageType, optType, memType, dark);
+                UIElement result = BuildPdfPages(pdf, pdfType, pageType, optType, memType, dark, path);
                 return result;
             }
             finally
@@ -3073,7 +3073,7 @@ namespace QuickLook
             }
         }
 
-        static UIElement BuildPdfPages(object pdf, Type pdfType, Type pageType, Type optType, Type memType, bool dark)
+        static UIElement BuildPdfPages(object pdf, Type pdfType, Type pageType, Type optType, Type memType, bool dark, string path)
         {
             uint count = Convert.ToUInt32(pdfType.GetProperty("PageCount").GetValue(pdf, null));
             MethodInfo getPage = pdfType.GetMethod("GetPage", new Type[] { typeof(uint) });
@@ -3144,7 +3144,13 @@ namespace QuickLook
                 BitmapImage bi = im.Source as BitmapImage;
                 if (bi != null) bitmaps.Add(bi);
             }
-            return new OfficePageViewer(bitmaps, 800, maxH > 0 ? maxH : 1100);
+            double pageH = maxH > 0 ? maxH : 1100;
+            XpsTextLayer pdfText = null;
+            try { pdfText = XpsTextLayer.LoadPdf(path, 800, pageH, maxPages); }
+            catch { pdfText = null; }
+            if (pdfText != null && pdfText.HasPages)
+                return new OfficePageViewer(bitmaps, 800, pageH, delegate(int pageIndex) { return pdfText.CreateOverlay(pageIndex); });
+            return new OfficePageViewer(bitmaps, 800, pageH);
         }
 
         static double MaxTableWidth(XElement container)
@@ -3646,8 +3652,14 @@ namespace QuickLook
         }
 
         public OfficePageViewer(List<BitmapSource> pages, double pageWidth, double pageHeight)
+            : this(pages, pageWidth, pageHeight, null)
+        {
+        }
+
+        public OfficePageViewer(List<BitmapSource> pages, double pageWidth, double pageHeight, Func<int, Canvas> overlayFactory)
         {
             images = pages != null ? pages : new List<BitmapSource>();
+            pageOverlayFactory = overlayFactory;
             count = images.Count;
             Init(pageWidth, pageHeight);
             BuildPages();

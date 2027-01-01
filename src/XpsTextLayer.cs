@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,6 +24,7 @@ namespace QuickLook
         struct GlyphChar
         {
             public char Ch;
+            public string Text;
             public Rect Box;
             public double Baseline;
             public double Em;
@@ -42,11 +44,14 @@ namespace QuickLook
         readonly string path;
         readonly double pageW, pageH;
         readonly List<string> pageEntries = new List<string>();
+        readonly List<List<GlyphChar>> pdfPages;
         readonly List<PageState> states = new List<PageState>();
         PageState active;
+        static readonly object PdfGate = new object();
+        static bool pdfLibraryReady;
         readonly Brush selectionBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x00, 0x7A, 0xFF));
 
-        public bool HasPages { get { return pageEntries.Count > 0; } }
+        public bool HasPages { get { return (pdfPages != null ? pdfPages.Count : 0) > 0 || pageEntries.Count > 0; } }
 
         public XpsTextLayer(string xpsPath, double pageWidth, double pageHeight)
         {
@@ -71,6 +76,42 @@ namespace QuickLook
             catch { }
         }
 
+        XpsTextLayer(double displayWidth, double displayHeight, List<List<GlyphChar>> pages)
+        {
+            pageW = displayWidth;
+            pageH = displayHeight;
+            pdfPages = pages;
+        }
+
+        public static XpsTextLayer LoadPdf(string pdfPath, double displayWidth, double displayHeight, int maxPages)
+        {
+            if (string.IsNullOrEmpty(pdfPath) || displayWidth <= 0 || displayHeight <= 0 || maxPages <= 0) return null;
+            try
+            {
+                string tools = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools");
+                if (!File.Exists(System.IO.Path.Combine(tools, "pdfium.dll"))) return null;
+                List<List<GlyphChar>> pages;
+                lock (PdfGate)
+                {
+                    if (!pdfLibraryReady)
+                    {
+                        Pdfium.SetDllDirectory(tools);
+                        Pdfium.FPDF_InitLibrary();
+                        pdfLibraryReady = true;
+                    }
+                    pages = Pdfium.Extract(pdfPath, displayWidth, displayHeight, maxPages);
+                }
+                if (pages == null || pages.Count == 0) return null;
+                bool any = false;
+                foreach (List<GlyphChar> p in pages)
+                {
+                    if (p != null && p.Count > 0) { any = true; break; }
+                }
+                return any ? new XpsTextLayer(displayWidth, displayHeight, pages) : null;
+            }
+            catch { return null; }
+        }
+
         static int PageNumber(string name)
         {
             int end = name.LastIndexOf(".fpage", StringComparison.OrdinalIgnoreCase);
@@ -88,6 +129,7 @@ namespace QuickLook
         public Canvas CreateOverlay(int pageIndex)
         {
             if (pageIndex < 0) return null;
+            if (pdfPages != null && (pageIndex >= pdfPages.Count || pdfPages[pageIndex] == null || pdfPages[pageIndex].Count == 0)) return null;
             while (states.Count <= pageIndex) states.Add(null);
             if (states[pageIndex] != null) return states[pageIndex].Overlay;
 
@@ -98,7 +140,7 @@ namespace QuickLook
             overlay.ClipToBounds = true;
             overlay.Focusable = true;
             overlay.FocusVisualStyle = null;
-            overlay.Cursor = Cursors.IBeam;
+            overlay.Cursor = Cursors.Arrow;
 
             Canvas highlight = new Canvas();
             highlight.IsHitTestVisible = false;
@@ -115,34 +157,58 @@ namespace QuickLook
             {
                 EnsureChars(st);
                 Point p = e.GetPosition(overlay);
-                int idx = HitTest(st, p);
-                if (idx < 0) { st.Anchor = -1; st.Current = -1; Redraw(st); return; }
+                int idx = TextIndexAt(st, p);
+                if (idx < 0)
+                {
+                    ClearOthers(st);
+                    st.Anchor = -1;
+                    st.Current = -1;
+                    active = null;
+                    Redraw(st);
+                    overlay.Cursor = Cursors.Arrow;
+                    e.Handled = true;
+                    return;
+                }
                 ClearOthers(st);
                 active = st;
                 st.Anchor = idx;
                 st.Current = idx;
                 Redraw(st);
+                overlay.Cursor = Cursors.IBeam;
                 overlay.Focus();
                 overlay.CaptureMouse();
                 e.Handled = true;
             };
             overlay.MouseMove += delegate(object s, MouseEventArgs e)
             {
-                if (!overlay.IsMouseCaptured || st.Anchor < 0) return;
-                if (e.LeftButton != MouseButtonState.Pressed) return;
+                EnsureChars(st);
                 Point p = e.GetPosition(overlay);
+                if (!overlay.IsMouseCaptured || st.Anchor < 0)
+                {
+                    if (!overlay.IsMouseCaptured)
+                        overlay.Cursor = TextIndexAt(st, p) >= 0 ? Cursors.IBeam : Cursors.Arrow;
+                    return;
+                }
+                if (e.LeftButton != MouseButtonState.Pressed) return;
                 int idx = HitTest(st, p);
                 if (idx >= 0 && idx != st.Current)
                 {
                     st.Current = idx;
                     Redraw(st);
                 }
+                overlay.Cursor = Cursors.IBeam;
                 e.Handled = true;
             };
             overlay.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e)
             {
                 if (overlay.IsMouseCaptured) overlay.ReleaseMouseCapture();
                 if (st.Anchor >= 0) e.Handled = true;
+                Point p = e.GetPosition(overlay);
+                overlay.Cursor = TextIndexAt(st, p) >= 0 ? Cursors.IBeam : Cursors.Arrow;
+            };
+            overlay.MouseLeave += delegate(object s, MouseEventArgs e)
+            {
+                if (!overlay.IsMouseCaptured) overlay.Cursor = Cursors.Arrow;
             };
             overlay.KeyDown += delegate(object s, KeyEventArgs e)
             {
@@ -167,6 +233,11 @@ namespace QuickLook
         {
             if (st.Loaded) return;
             st.Loaded = true;
+            if (pdfPages != null)
+            {
+                if (st.PageIndex >= 0 && st.PageIndex < pdfPages.Count) st.Chars = pdfPages[st.PageIndex];
+                return;
+            }
             if (st.PageIndex < 0 || st.PageIndex >= pageEntries.Count) return;
             try
             {
@@ -290,6 +361,18 @@ namespace QuickLook
             }
         }
 
+        static int TextIndexAt(PageState st, Point p)
+        {
+            if (st.Chars == null || st.Chars.Count == 0) return -1;
+            for (int i = 0; i < st.Chars.Count; i++)
+            {
+                Rect r = st.Chars[i].Box;
+                r.Inflate(3, 3);
+                if (r.Contains(p)) return i;
+            }
+            return -1;
+        }
+
         static int HitTest(PageState st, Point p)
         {
             if (st.Chars == null || st.Chars.Count == 0) return -1;
@@ -348,7 +431,7 @@ namespace QuickLook
                     double dy = Math.Abs(gc.Baseline - prevY);
                     if (dy > Math.Max(2.0, Math.Min(gc.Em, prevEm) * 0.45)) sb.Append(Environment.NewLine);
                 }
-                sb.Append(gc.Ch);
+                sb.Append(string.IsNullOrEmpty(gc.Text) ? gc.Ch.ToString() : gc.Text);
                 prevY = gc.Baseline;
                 prevEm = gc.Em;
             }
@@ -370,6 +453,132 @@ namespace QuickLook
                 return true;
             }
             catch { return false; }
+        }
+
+        static class Pdfium
+        {
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            public static extern bool SetDllDirectory(string path);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern void FPDF_InitLibrary();
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern IntPtr FPDF_LoadMemDocument(IntPtr data, int size, IntPtr password);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern void FPDF_CloseDocument(IntPtr doc);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern int FPDF_GetPageCount(IntPtr doc);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern IntPtr FPDF_LoadPage(IntPtr doc, int pageIndex);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern void FPDF_ClosePage(IntPtr page);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern float FPDF_GetPageWidthF(IntPtr page);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern float FPDF_GetPageHeightF(IntPtr page);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern IntPtr FPDFText_LoadPage(IntPtr page);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern void FPDFText_ClosePage(IntPtr textPage);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern int FPDFText_CountChars(IntPtr textPage);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern uint FPDFText_GetUnicode(IntPtr textPage, int index);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern int FPDFText_GetCharBox(IntPtr textPage, int index, out double left, out double right, out double bottom, out double top);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern int FPDFText_GetCharOrigin(IntPtr textPage, int index, out double x, out double y);
+            [DllImport("pdfium.dll", CallingConvention = CallingConvention.Cdecl)]
+            public static extern double FPDFText_GetFontSize(IntPtr textPage, int index);
+
+            public static List<List<GlyphChar>> Extract(string pdfPath, double displayW, double displayH, int maxPages)
+            {
+                List<List<GlyphChar>> pages = new List<List<GlyphChar>>();
+                byte[] data = File.ReadAllBytes(pdfPath);
+                GCHandle pin = GCHandle.Alloc(data, GCHandleType.Pinned);
+                IntPtr doc = IntPtr.Zero;
+                try
+                {
+                    doc = FPDF_LoadMemDocument(pin.AddrOfPinnedObject(), data.Length, IntPtr.Zero);
+                    if (doc == IntPtr.Zero) return pages;
+                    int count = FPDF_GetPageCount(doc);
+                    int nPages = Math.Min(count, maxPages);
+                    for (int pi = 0; pi < nPages; pi++)
+                    {
+                        List<GlyphChar> chars = new List<GlyphChar>();
+                        IntPtr page = IntPtr.Zero;
+                        IntPtr textPage = IntPtr.Zero;
+                        try
+                        {
+                            page = FPDF_LoadPage(doc, pi);
+                            if (page == IntPtr.Zero) { pages.Add(chars); continue; }
+                            float pw = FPDF_GetPageWidthF(page);
+                            float ph = FPDF_GetPageHeightF(page);
+                            if (pw <= 0 || ph <= 0) { pages.Add(chars); continue; }
+                            textPage = FPDFText_LoadPage(page);
+                            if (textPage == IntPtr.Zero) { pages.Add(chars); continue; }
+                            int n = FPDFText_CountChars(textPage);
+                            double sx = displayW / pw;
+                            double sy = displayH / ph;
+                            for (int i = 0; i < n; i++)
+                            {
+                                uint u = FPDFText_GetUnicode(textPage, i);
+                                if (u == 0 || u == 10 || u == 13) continue;
+                                double left, right, bottom, top;
+                                if (FPDFText_GetCharBox(textPage, i, out left, out right, out bottom, out top) == 0) continue;
+                                if (right < left) { double t = left; left = right; right = t; }
+                                if (top < bottom) { double t = top; top = bottom; bottom = t; }
+                                double w = (right - left) * sx;
+                                double h = (top - bottom) * sy;
+                                bool space = u == 32 || u == 9 || u == 0xA0;
+                                if (w <= 0.05)
+                                {
+                                    if (!space) continue;
+                                    w = Math.Max(1.0, displayW * 0.006);
+                                }
+                                if (h <= 0.05)
+                                {
+                                    if (!space) continue;
+                                    h = Math.Max(1.0, displayH * 0.012);
+                                }
+                                GlyphChar gc = new GlyphChar();
+                                if (u <= 0xFFFF)
+                                {
+                                    gc.Ch = (char)u;
+                                    gc.Text = gc.Ch.ToString();
+                                }
+                                else
+                                {
+                                    gc.Ch = '\0';
+                                    gc.Text = char.ConvertFromUtf32((int)u);
+                                }
+                                double originX, originY;
+                                if (FPDFText_GetCharOrigin(textPage, i, out originX, out originY) == 0)
+                                {
+                                    originX = left;
+                                    originY = bottom;
+                                }
+                                double fontSize = FPDFText_GetFontSize(textPage, i);
+                                gc.Box = new Rect(left * sx, (ph - top) * sy, w, h);
+                                gc.Baseline = (ph - originY) * sy;
+                                gc.Em = Math.Max(1.0, fontSize > 0 ? fontSize * sy : h);
+                                chars.Add(gc);
+                            }
+                        }
+                        finally
+                        {
+                            if (textPage != IntPtr.Zero) FPDFText_ClosePage(textPage);
+                            if (page != IntPtr.Zero) FPDF_ClosePage(page);
+                        }
+                        pages.Add(chars);
+                    }
+                }
+                finally
+                {
+                    if (doc != IntPtr.Zero) FPDF_CloseDocument(doc);
+                    pin.Free();
+                }
+                return pages;
+            }
         }
     }
 }
