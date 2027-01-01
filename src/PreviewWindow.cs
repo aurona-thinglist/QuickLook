@@ -469,6 +469,9 @@ namespace QuickLook
         bool resizingWindow;
         Point resizeStartScreen;
         Rect resizeStartRect;
+        bool resizeAspectLocked;
+        double resizeAspect;
+        double resizeChromeH;
         List<ShellContext.GridItem> gridItems;
         IntPtr explorerWindow;
         ScrollViewer officeScroll;
@@ -730,7 +733,7 @@ namespace QuickLook
         static double[] ComputeSize(Rect wa, double contentW, double contentH, bool imageMode)
         {
             const double headerH = 52;
-            double footerH = imageMode ? 6 : 58;
+            double footerH = imageMode ? 0 : 58;
             double availW = wa.Width * 0.86;
             double availH = wa.Height * 0.86 - headerH - footerH;
             double scale = Math.Min(availW / contentW, availH / contentH);
@@ -1284,12 +1287,62 @@ namespace QuickLook
                 if ((resizeEdges & 8) != 0) { h = resizeStartRect.Height + dy; }
                 if (w < 360) { w = 360; if ((resizeEdges & 1) != 0) l = resizeStartRect.Left + resizeStartRect.Width - 360; }
                 if (h < 260) { h = 260; if ((resizeEdges & 4) != 0) t = resizeStartRect.Top + resizeStartRect.Height - 260; }
+                if (resizeAspectLocked && resizeAspect > 0.0001)
+                {
+                    bool hasH = (resizeEdges & 3) != 0;
+                    bool hasV = (resizeEdges & 12) != 0;
+                    bool useWidth = hasH && (!hasV || Math.Abs(dx) >= Math.Abs(dy));
+                    double cw, ch;
+                    if (useWidth)
+                    {
+                        cw = w;
+                        ch = cw / resizeAspect + resizeChromeH;
+                        if (ch < 260) { ch = 260; cw = (ch - resizeChromeH) * resizeAspect; }
+                        if (cw < 360) { cw = 360; ch = cw / resizeAspect + resizeChromeH; }
+                    }
+                    else
+                    {
+                        ch = h;
+                        cw = (ch - resizeChromeH) * resizeAspect;
+                        if (cw < 360) { cw = 360; ch = cw / resizeAspect + resizeChromeH; }
+                        if (ch < 260) { ch = 260; cw = (ch - resizeChromeH) * resizeAspect; }
+                    }
+                    if ((resizeEdges & 1) != 0) l = resizeStartRect.Right - cw;
+                    if ((resizeEdges & 4) != 0) t = resizeStartRect.Bottom - ch;
+                    w = cw;
+                    h = ch;
+                }
                 Left = l; Top = t; Width = w; Height = h;
                 e.Handled = true;
                 return;
             }
             if (e.OriginalSource is Button) { return; }
             UpdateResizeCursor(GetResizeEdges(e.GetPosition(this)));
+        }
+
+        bool TryGetContentAspect(out double aspect)
+        {
+            aspect = 0;
+            try
+            {
+                double w = 0, h = 0;
+                if (isImage)
+                {
+                    BitmapSource bs = pic != null ? pic.Source as BitmapSource : null;
+                    if (bs != null) { w = bs.PixelWidth; h = bs.PixelHeight; }
+                }
+                else if (!isAudio && !isOffice && !isText)
+                {
+                    w = mediaNaturalW;
+                    h = mediaNaturalH;
+                }
+                if (w <= 0 || h <= 0) return false;
+                double a = ((angle % 360) + 360) % 360;
+                if (a == 90 || a == 270) { double t = w; w = h; h = t; }
+                aspect = w / h;
+                return aspect > 0.0001;
+            }
+            catch { return false; }
         }
 
         void OnWindowMouseDown(object sender, MouseButtonEventArgs e)
@@ -1300,6 +1353,19 @@ namespace QuickLook
             resizingWindow = true;
             resizeStartScreen = PointToScreen(e.GetPosition(this));
             resizeStartRect = new Rect(Left, Top, Width, Height);
+            resizeAspectLocked = false;
+            resizeAspect = 0;
+            resizeChromeH = 0;
+            if (isImage || (!isAudio && !isOffice && !isText))
+            {
+                double aspect;
+                if (TryGetContentAspect(out aspect))
+                {
+                    resizeAspectLocked = true;
+                    resizeAspect = aspect;
+                    resizeChromeH = Math.Max(0, ActualHeight - (stage != null ? stage.ActualHeight : ActualHeight));
+                }
+            }
             CaptureMouse();
             e.Handled = true;
         }
