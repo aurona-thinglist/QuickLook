@@ -19,6 +19,7 @@ namespace QuickLook
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            FontFamily = Theme.UiFont;
             Topmost = true;
             Width = 360;
             Height = 250;
@@ -90,7 +91,7 @@ namespace QuickLook
 
             TextBlock name = new TextBlock();
             name.Text = "快览";
-            name.FontFamily = new FontFamily("Microsoft YaHei UI");
+            name.FontFamily = Theme.UiFont;
             name.FontSize = 17;
             name.FontWeight = FontWeights.SemiBold;
             name.Foreground = new SolidColorBrush(fg);
@@ -100,7 +101,7 @@ namespace QuickLook
 
             TextBlock version = new TextBlock();
             version.Text = "版本 1.6.0";
-            version.FontFamily = new FontFamily("Segoe UI");
+            version.FontFamily = Theme.UiFont;
             version.FontSize = 12.5;
             version.Foreground = new SolidColorBrush(sub);
             version.HorizontalAlignment = HorizontalAlignment.Center;
@@ -109,7 +110,7 @@ namespace QuickLook
 
             TextBlock author = new TextBlock();
             author.Text = "作者：极光";
-            author.FontFamily = new FontFamily("Microsoft YaHei UI");
+            author.FontFamily = Theme.UiFont;
             author.FontSize = 12;
             author.Foreground = new SolidColorBrush(sub);
             author.HorizontalAlignment = HorizontalAlignment.Center;

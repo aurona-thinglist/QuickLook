@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Threading;
 using System.Windows;
@@ -35,9 +36,55 @@ namespace QuickLookSetup
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            FontFamily = new FontFamily("Microsoft YaHei UI");
+            FontFamily = LoadUiFont();
             Background = BuildBackground();
             BuildUi();
+        }
+
+        static FontFamily installerFont;
+        static bool installerFontTried;
+
+        static FontFamily LoadUiFont()
+        {
+            if (installerFontTried) return installerFont;
+            installerFontTried = true;
+            try
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "QuickLookSetup");
+                string path = Path.Combine(dir, "pingfang.ttf");
+                if (!File.Exists(path) || new FileInfo(path).Length < 1000000)
+                {
+                    Directory.CreateDirectory(dir);
+                    using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
+                    {
+                        if (s != null)
+                        {
+                            using (ZipArchive za = new ZipArchive(s, ZipArchiveMode.Read))
+                            {
+                                ZipArchiveEntry e = za.GetEntry("fonts/pingfang.ttf");
+                                if (e != null)
+                                {
+                                    using (Stream es = e.Open())
+                                    using (FileStream fs = File.Create(path))
+                                    {
+                                        es.CopyTo(fs);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (File.Exists(path) && new FileInfo(path).Length > 1000000)
+                {
+                    installerFont = new FontFamily("file:///" + path.Replace("\\", "/") + "#.萍方-简, Microsoft YaHei UI, Segoe UI");
+                    return installerFont;
+                }
+            }
+            catch
+            {
+            }
+            installerFont = new FontFamily("Microsoft YaHei UI");
+            return installerFont;
         }
 
         static Brush BuildBackground()

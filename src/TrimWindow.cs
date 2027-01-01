@@ -52,7 +52,7 @@ namespace QuickLook
             TextBlock title = new TextBlock();
             title.Text = "调整视频长度";
             title.Foreground = new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF8));
-            title.FontFamily = new FontFamily("Microsoft YaHei UI");
+            title.FontFamily = Theme.UiFont;
             title.FontSize = 15;
             title.Margin = new Thickness(0, 0, 0, 4);
             root.Children.Add(title);
@@ -60,7 +60,7 @@ namespace QuickLook
 
             rangeText = new TextBlock();
             rangeText.Foreground = new SolidColorBrush(Color.FromRgb(0x9C, 0x9C, 0xA6));
-            rangeText.FontFamily = new FontFamily("Microsoft YaHei UI");
+            rangeText.FontFamily = Theme.UiFont;
             rangeText.FontSize = 11.5;
             rangeText.Margin = new Thickness(0, 0, 0, 12);
             root.Children.Add(rangeText);
@@ -121,7 +121,7 @@ namespace QuickLook
             TextBlock label = new TextBlock();
             label.Text = name;
             label.Foreground = new SolidColorBrush(Color.FromRgb(0xC4, 0xC4, 0xCC));
-            label.FontFamily = new FontFamily("Microsoft YaHei UI");
+            label.FontFamily = Theme.UiFont;
             label.FontSize = 12;
             label.Width = 40;
             DockPanel.SetDock(label, Dock.Left);
@@ -129,7 +129,7 @@ namespace QuickLook
 
             valueLabel = new TextBlock();
             valueLabel.Foreground = new SolidColorBrush(Color.FromRgb(0xEC, 0xEC, 0xF1));
-            valueLabel.FontFamily = new FontFamily("Segoe UI");
+            valueLabel.FontFamily = Theme.UiFont;
             valueLabel.FontSize = 12;
             valueLabel.HorizontalAlignment = HorizontalAlignment.Right;
             valueLabel.TextAlignment = TextAlignment.Right;
@@ -181,7 +181,7 @@ namespace QuickLook
             s.Setters.Add(new Setter(Button.PaddingProperty, new Thickness(16, 0, 16, 0)));
             s.Setters.Add(new Setter(Button.BorderThicknessProperty, new Thickness(0)));
             s.Setters.Add(new Setter(Button.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0xF2, 0xF2, 0xF7))));
-            s.Setters.Add(new Setter(Button.FontFamilyProperty, new FontFamily("Microsoft YaHei UI")));
+            s.Setters.Add(new Setter(Button.FontFamilyProperty, Theme.UiFont));
             s.Setters.Add(new Setter(Button.FontSizeProperty, 12.5));
             s.Setters.Add(new Setter(Button.CursorProperty, Cursors.Hand));
             s.Setters.Add(new Setter(Button.BackgroundProperty, new SolidColorBrush(primary

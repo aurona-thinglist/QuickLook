@@ -76,7 +76,7 @@ namespace QuickLook
       <Setter Property='BorderThickness' Value='0'/>
       <Setter Property='Cursor' Value='Hand'/>
       <Setter Property='Focusable' Value='False'/>
-      <Setter Property='FontFamily' Value='Microsoft YaHei UI, Segoe UI'/>
+      <Setter Property='FontFamily' Value='__FONT__'/>
       <Setter Property='FontSize' Value='12'/>
       <Setter Property='Template'>
         <Setter.Value>
@@ -201,7 +201,7 @@ namespace QuickLook
       </Border>
 
       <Grid x:Name='Stage' Grid.Row='1' ClipToBounds='True'>
-        <TextBlock x:Name='LoadingText' Text='加载中…' Foreground='#8E8E93' FontSize='13' HorizontalAlignment='Center' VerticalAlignment='Center' FontFamily='Microsoft YaHei UI'/>
+        <TextBlock x:Name='LoadingText' Text='加载中…' Foreground='#8E8E93' FontSize='13' HorizontalAlignment='Center' VerticalAlignment='Center' FontFamily='__FONT__'/>
         <Viewbox x:Name='VideoBox' Stretch='Uniform'>
           <MediaElement x:Name='Player' Stretch='Fill' Width='1920' Height='1080' LoadedBehavior='Manual' UnloadedBehavior='Manual' ScrubbingEnabled='True'/>
         </Viewbox>
@@ -231,7 +231,7 @@ namespace QuickLook
               <Grid Width='26' Height='26'>
                 <Path Data='M 8,4.3 A 10,10 0 0 0 13,23 M 13,23 A 10,10 0 0 0 18,4.3' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Stroke='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' StrokeThickness='2' StrokeStartLineCap='Round' StrokeEndLineCap='Round'/>
                 <Path Data='M 16.9,2.3 L 16.9,6.3 L 11.2,4.3 Z M 16.6,3.7 L 18.5,3.7 L 18.5,4.9 L 16.6,4.9 Z' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Fill='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}'/>
-                <TextBlock x:Name='BackLabel' FontFamily='Segoe UI' FontSize='8' FontWeight='Bold' Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='0,1,0,0'/>
+                <TextBlock x:Name='BackLabel' FontFamily='__FONT__' FontSize='8' FontWeight='Bold' Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='0,1,0,0'/>
               </Grid>
             </Button>
             <Button x:Name='PlayBtn' Grid.Column='1' Style='{StaticResource IconButton}' Width='42' ToolTip='播放 / 暂停'>
@@ -243,7 +243,7 @@ namespace QuickLook
               <Grid Width='26' Height='26'>
                 <Path Data='M 8,4.3 A 10,10 0 0 0 13,23 M 13,23 A 10,10 0 0 0 18,4.3' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Stroke='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' StrokeThickness='2' StrokeStartLineCap='Round' StrokeEndLineCap='Round'/>
                 <Path Data='M 8.1,2.2 L 8.1,6.4 L 13.2,4.3 Z' Width='26' Height='26' HorizontalAlignment='Left' VerticalAlignment='Top' Stretch='None' Fill='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}'/>
-                <TextBlock x:Name='FwdLabel' FontFamily='Segoe UI' FontSize='8' FontWeight='Bold' Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='0,1,0,0'/>
+                <TextBlock x:Name='FwdLabel' FontFamily='__FONT__' FontSize='8' FontWeight='Bold' Foreground='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='0,1,0,0'/>
               </Grid>
             </Button>
             <Grid x:Name='ProgressHost' Grid.Column='3' Height='22' Margin='10,0' Background='Transparent' VerticalAlignment='Center'>
@@ -251,7 +251,7 @@ namespace QuickLook
               <Border x:Name='TrackFill' Height='4' CornerRadius='2' Background='#2C2C2E' HorizontalAlignment='Left' VerticalAlignment='Center' Width='0'/>
               <Border x:Name='TrackThumb' Width='3' Height='14' CornerRadius='1.5' Background='#2C2C2E' HorizontalAlignment='Left' VerticalAlignment='Center'/>
             </Grid>
-            <TextBlock x:Name='TimeText' Grid.Column='4' Foreground='#636366' FontFamily='Segoe UI' FontSize='12' FontWeight='Bold' VerticalAlignment='Center' Margin='0,0,8,0' Text='0:00 / 0:00'/>
+            <TextBlock x:Name='TimeText' Grid.Column='4' Foreground='#636366' FontFamily='__FONT__' FontSize='12' FontWeight='Bold' VerticalAlignment='Center' Margin='0,0,8,0' Text='0:00 / 0:00'/>
             <Button x:Name='MuteBtn' Grid.Column='5' Style='{StaticResource IconButton}' Content='&#xE767;' FontSize='13' ToolTip='音量'/>
             <Popup x:Name='VolumePopup' PlacementTarget='{Binding ElementName=MuteBtn}' Placement='Top' StaysOpen='False' AllowsTransparency='True' PopupAnimation='Fade'>
               <Border Background='#EDEDF2' CornerRadius='8' Padding='6,10' Margin='0,0,0,6'>
@@ -324,7 +324,7 @@ namespace QuickLook
       <Border x:Name='TimeBubble' Visibility='Collapsed'>
         <StackPanel>
           <Border Background='#F5F5F9' BorderBrush='#C8C8CE' BorderThickness='1' CornerRadius='8' Padding='12,5'>
-            <TextBlock x:Name='BubbleText' Foreground='#1C1C1E' FontFamily='Segoe UI' FontSize='12' FontWeight='Bold' HorizontalAlignment='Center'/>
+            <TextBlock x:Name='BubbleText' Foreground='#1C1C1E' FontFamily='__FONT__' FontSize='12' FontWeight='Bold' HorizontalAlignment='Center'/>
           </Border>
           <Path Data='M 0,0 L 8,0 L 4,5 Z' Fill='#F5F5F9' Stroke='#C8C8CE' StrokeThickness='1' HorizontalAlignment='Center' Margin='0,-1,0,0'/>
         </StackPanel>
@@ -441,6 +441,8 @@ namespace QuickLook
         bool usingMpv;
         bool mpvLoaded;
         int mpvStartTick;
+        System.Windows.Controls.Primitives.Popup mpvLoadingPopup;
+        Border mpvLoadingBg;
         TextBlock loadingText;
         Grid stage;
         Image glassBg;
@@ -506,6 +508,7 @@ namespace QuickLook
                 : new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF7));
             UseLayoutRounding = true;
             Title = "快览";
+            FontFamily = Theme.UiFont;
 
             Rect wa = SystemParameters.WorkArea;
             double dpiScale = GetDpiScale();
@@ -994,7 +997,7 @@ namespace QuickLook
                 convertText.FontSize = 14;
                 convertText.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0xD8, 0xD8, 0xDE) : Color.FromRgb(0x55, 0x55, 0x5C));
                 convertText.HorizontalAlignment = HorizontalAlignment.Center;
-                convertText.FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
+                convertText.FontFamily = Theme.UiFont;
                 convertBar = new ProgressBar();
                 convertBar.Width = 280;
                 convertBar.Height = 6;
@@ -1014,7 +1017,24 @@ namespace QuickLook
                 mpvHost.Focusable = false;
                 mpvHost.Visibility = Visibility.Collapsed;
                 stage.Children.Add(mpvHost);
-                stage.SizeChanged += delegate { if (isImage) ClampImagePan(); };
+                mpvLoadingBg = new Border();
+                mpvLoadingBg.Background = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x1B, 0x1B, 0x1E) : Color.FromRgb(0xF5, 0xF5, 0xF7));
+                TextBlock mlt = new TextBlock();
+                mlt.Text = "\u52A0\u8F7D\u4E2D\u2026";
+                mlt.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x9C, 0x9C, 0xA6) : Color.FromRgb(0x8E, 0x8E, 0x93));
+                mlt.FontSize = 13;
+                mlt.FontFamily = Theme.UiFont;
+                mlt.HorizontalAlignment = HorizontalAlignment.Center;
+                mlt.VerticalAlignment = VerticalAlignment.Center;
+                mpvLoadingBg.Child = mlt;
+                mpvLoadingPopup = new System.Windows.Controls.Primitives.Popup();
+                mpvLoadingPopup.PlacementTarget = stage;
+                mpvLoadingPopup.Placement = System.Windows.Controls.Primitives.PlacementMode.Center;
+                mpvLoadingPopup.StaysOpen = true;
+                mpvLoadingPopup.AllowsTransparency = true;
+                mpvLoadingPopup.IsHitTestVisible = false;
+                mpvLoadingPopup.Child = mpvLoadingBg;
+                stage.SizeChanged += delegate { if (isImage) ClampImagePan(); if (mpvLoadingPopup != null && mpvLoadingPopup.IsOpen && mpvLoadingBg != null && stage != null) { mpvLoadingBg.Width = stage.ActualWidth; mpvLoadingBg.Height = stage.ActualHeight; } };
             }
             PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
             {
@@ -1446,6 +1466,7 @@ namespace QuickLook
 
         void LoadVideo(VideoItem item)
         {
+            ApplyAudioBackdrop(false);
             footerRow.Height = new GridLength(58);
         if (footer != null) footer.Visibility = Visibility.Visible;
             officeViewer = null;
@@ -1763,6 +1784,34 @@ namespace QuickLook
             convertSourcePath = null;
         }
 
+        void ApplyAudioBackdrop(bool audioMode)
+        {
+            try
+            {
+                if (glassBg != null) glassBg.Visibility = audioMode ? Visibility.Collapsed : Visibility.Visible;
+                if (glassVeil != null)
+                {
+                    glassVeil.Background = audioMode
+                        ? new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x1E, 0x1E, 0x22) : Color.FromRgb(0xF2, 0xF3, 0xF7))
+                        : new SolidColorBrush(Theme.IsDark ? Color.FromArgb(0xC2, 0x17, 0x17, 0x19) : Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF));
+                }
+            }
+            catch { }
+        }
+
+        void ShowMpvLoading()
+        {
+            if (mpvLoadingPopup == null || mpvLoadingBg == null || stage == null) return;
+            mpvLoadingBg.Width = Math.Max(1, stage.ActualWidth);
+            mpvLoadingBg.Height = Math.Max(1, stage.ActualHeight);
+            mpvLoadingPopup.IsOpen = true;
+        }
+
+        void HideMpvLoading()
+        {
+            if (mpvLoadingPopup != null) mpvLoadingPopup.IsOpen = false;
+        }
+
         static bool LooksLikeAv1(string path)
         {
             try
@@ -1815,7 +1864,8 @@ namespace QuickLook
                 if (convertPanel != null) convertPanel.Visibility = Visibility.Collapsed;
                 if (trimBtn != null) trimBtn.Visibility = Visibility.Collapsed;
                 if (rotateBtn != null) rotateBtn.Visibility = Visibility.Collapsed;
-                if (loadingText != null) loadingText.Visibility = Visibility.Visible;
+                if (loadingText != null) loadingText.Visibility = Visibility.Collapsed;
+                ShowMpvLoading();
                 Log.Write("mpv start: " + path);
                 return true;
             }
@@ -1837,10 +1887,12 @@ namespace QuickLook
             usingMpv = false;
             mpvLoaded = false;
             if (mpvHost != null) mpvHost.Visibility = Visibility.Collapsed;
+            HideMpvLoading();
         }
 
         void OnMpvLoaded()
         {
+            HideMpvLoading();
             mediaOpened = true;
             loadingText.Visibility = Visibility.Collapsed;
             errorPanel.Visibility = Visibility.Collapsed;
@@ -1917,7 +1969,7 @@ namespace QuickLook
             box.Children.Add(art);
             audioDurationText = new TextBlock();
             audioDurationText.Text = "\u65F6\u95F4\uFF1A--:--";
-            audioDurationText.FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
+            audioDurationText.FontFamily = Theme.UiFont;
             audioDurationText.FontSize = 19;
             audioDurationText.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0xE0, 0xE0, 0xE6) : Color.FromRgb(0x55, 0x55, 0x5C));
             audioDurationText.VerticalAlignment = VerticalAlignment.Center;
@@ -1976,6 +2028,7 @@ namespace QuickLook
         }
         void LoadAudio(VideoItem item)
         {
+            ApplyAudioBackdrop(true);
             footerRow.Height = new GridLength(58);
             if (footer != null) footer.Visibility = Visibility.Visible;
             officeViewer = null;
@@ -2229,6 +2282,7 @@ namespace QuickLook
 
         void LoadOffice(VideoItem item)
         {
+            ApplyAudioBackdrop(false);
         footerRow.Height = new GridLength(0);
         if (footer != null) footer.Visibility = Visibility.Collapsed;
             loadingText.Visibility = Visibility.Collapsed;
@@ -2327,6 +2381,7 @@ namespace QuickLook
 
         void LoadImage(VideoItem item)
         {
+            ApplyAudioBackdrop(false);
         footerRow.Height = new GridLength(0);
         if (footer != null) footer.Visibility = Visibility.Collapsed;
             officeViewer = null;
@@ -3114,12 +3169,12 @@ namespace QuickLook
             {
                 if (!mpvLoaded)
                 {
-                    if (mpvPlayer.GetDuration() > 0.05)
+                    if (mpvPlayer.GetDuration() > 0.05 && mpvPlayer.GetPosition() > 0.01)
                     {
                         mpvLoaded = true;
                         OnMpvLoaded();
                     }
-                    else if (Environment.TickCount - mpvStartTick > 6000)
+                    else if (Environment.TickCount - mpvStartTick > 12000)
                     {
                         OnMpvLoadFailed();
                     }

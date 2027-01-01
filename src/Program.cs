@@ -240,7 +240,7 @@ namespace QuickLook
                 TextBlock t = new TextBlock();
                 t.Text = "快览已启动\n选中视频后按住空格预览；托盘图标在任务栏右侧「^」隐藏区";
                 t.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0xE8, 0xEC));
-                t.FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI, Segoe UI");
+                t.FontFamily = Theme.UiFont;
                 t.FontSize = 12.5;
                 t.Margin = new Thickness(16, 12, 16, 12);
                 t.TextWrapping = TextWrapping.Wrap;
@@ -382,7 +382,7 @@ namespace QuickLook
 <Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
        xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='MenuItem'>
   <Setter Property='Foreground' Value='#ECECF1'/>
-  <Setter Property='FontFamily' Value='Microsoft YaHei UI'/>
+  <Setter Property='FontFamily' Value='__FONT__'/>
   <Setter Property='FontSize' Value='12.5'/>
   <Setter Property='Padding' Value='12,7'/>
   <Setter Property='Template'>
@@ -414,7 +414,7 @@ namespace QuickLook
   </Setter>
 </Style>";
             trayMenuStyle = (Style)System.Windows.Markup.XamlReader.Parse(menuXaml);
-            trayItemStyle = (Style)System.Windows.Markup.XamlReader.Parse(itemXaml);
+            trayItemStyle = (Style)System.Windows.Markup.XamlReader.Parse(Theme.ApplyFont(itemXaml));
         }
 
         static void ShowTrayMenu()
@@ -578,7 +578,7 @@ namespace QuickLook
             Grid g = new Grid();
             TextBlock label = new TextBlock();
             label.Text = text;
-            label.FontFamily = new WpfMedia.FontFamily("Microsoft YaHei UI");
+            label.FontFamily = Theme.UiFont;
             label.FontSize = 12.5;
             label.Foreground = new WpfMedia.SolidColorBrush(disabled
                 ? (dark ? WpfMedia.Color.FromRgb(0x7C, 0x7C, 0x86) : WpfMedia.Color.FromRgb(0x9A, 0x9A, 0xA0))
@@ -589,7 +589,7 @@ namespace QuickLook
             {
                 TextBlock check = new TextBlock();
                 check.Text = "✓";
-                check.FontFamily = new WpfMedia.FontFamily("Segoe UI");
+                check.FontFamily = Theme.UiFont;
                 check.FontSize = 12;
                 check.Foreground = new WpfMedia.SolidColorBrush(dark ? WpfMedia.Color.FromRgb(0x6F, 0xA8, 0xFF) : WpfMedia.Color.FromRgb(0x0A, 0x74, 0xE0));
                 check.HorizontalAlignment = HorizontalAlignment.Right;

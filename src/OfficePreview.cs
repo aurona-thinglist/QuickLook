@@ -109,7 +109,7 @@ namespace QuickLook
             TextBlock tb = new TextBlock();
             tb.Text = s;
             tb.Foreground = new SolidColorBrush(Fg(dark));
-            tb.FontFamily = new FontFamily("Microsoft YaHei UI");
+            tb.FontFamily = Theme.UiFont;
             tb.FontSize = size;
             tb.FontWeight = bold ? FontWeights.Bold : FontWeights.Normal;
             tb.Margin = margin;
@@ -2064,7 +2064,7 @@ namespace QuickLook
 
             TextBlock tb = new TextBlock();
             tb.TextWrapping = TextWrapping.Wrap;
-            tb.FontFamily = new FontFamily("Microsoft YaHei UI");
+            tb.FontFamily = Theme.UiFont;
             double szpt = st.SizePt.HasValue ? st.SizePt.Value : 18;
             tb.FontSize = Math.Max(6, szpt * PtPx * pc.FontScale);
             tb.Foreground = new SolidColorBrush(Fg(pc.Dark));
@@ -2119,7 +2119,7 @@ namespace QuickLook
             string txt = t != null ? t.Value : "";
             if (txt.Length == 0) return;
             Run run = new Run(txt);
-            run.FontFamily = new FontFamily("Microsoft YaHei UI");
+            run.FontFamily = Theme.UiFont;
             run.FontSize = tb.FontSize;
             run.Foreground = tb.Foreground;
             XElement rPr = r.Element(A + "rPr");
@@ -2206,7 +2206,7 @@ namespace QuickLook
             {
                 TextBlock rowTb = new TextBlock();
                 rowTb.TextWrapping = TextWrapping.Wrap;
-                rowTb.FontFamily = new FontFamily("Microsoft YaHei UI");
+                rowTb.FontFamily = Theme.UiFont;
                 rowTb.FontSize = Math.Max(6, 12 * PtPx * pc.FontScale);
                 rowTb.Foreground = new SolidColorBrush(Fg(pc.Dark));
                 rowTb.Margin = new Thickness(0, 0, 0, 3);

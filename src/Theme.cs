@@ -42,6 +42,26 @@ namespace QuickLook
             }
         }
 
+        /// <summary>UI font (PingFang when bundled, otherwise Microsoft YaHei UI).</summary>
+        public static string UiFontString
+        {
+            get { return GetPreviewFont(); }
+        }
+
+        static System.Windows.Media.FontFamily uiFont;
+        public static System.Windows.Media.FontFamily UiFont
+        {
+            get
+            {
+                if (uiFont == null)
+                {
+                    try { uiFont = new System.Windows.Media.FontFamily(GetPreviewFont()); }
+                    catch { uiFont = new System.Windows.Media.FontFamily("Microsoft YaHei UI"); }
+                }
+                return uiFont;
+            }
+        }
+
         public static string ApplyFont(string xaml)
         {
             return xaml.Replace("__FONT__", GetPreviewFont());

@@ -70,7 +70,7 @@ namespace QuickLook
             title.TextWrapping = TextWrapping.Wrap;
             title.TextAlignment = TextAlignment.Center;
             title.Foreground = new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x1E));
-            title.FontFamily = new FontFamily("Microsoft YaHei UI");
+            title.FontFamily = Theme.UiFont;
             title.FontSize = 13;
             title.FontWeight = FontWeights.SemiBold;
             title.Margin = new Thickness(0, 14, 0, 6);
@@ -81,7 +81,7 @@ namespace QuickLook
             body.TextWrapping = TextWrapping.Wrap;
             body.TextAlignment = TextAlignment.Center;
             body.Foreground = new SolidColorBrush(Color.FromRgb(0x73, 0x73, 0x7A));
-            body.FontFamily = new FontFamily("Microsoft YaHei UI");
+            body.FontFamily = Theme.UiFont;
             body.FontSize = 11.5;
             body.Margin = new Thickness(0, 0, 0, 16);
             panel.Children.Add(body);
@@ -119,7 +119,7 @@ namespace QuickLook
             Button b = new Button();
             b.Content = text;
             b.Height = 32;
-            b.FontFamily = new FontFamily("Microsoft YaHei UI");
+            b.FontFamily = Theme.UiFont;
             b.FontSize = 12.5;
             b.Cursor = Cursors.Hand;
             b.Foreground = new SolidColorBrush(primary ? Colors.White : Color.FromRgb(0x1C, 0x1C, 0x1E));
