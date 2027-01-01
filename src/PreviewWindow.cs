@@ -434,6 +434,13 @@ namespace QuickLook
         bool converting;
         bool triedConverted;
         bool convertFailed;
+        MpvPlayer mpvPlayer;
+        System.Windows.Forms.Integration.WindowsFormsHost mpvHost;
+        System.Windows.Forms.Panel mpvPanel;
+        bool triedMpv;
+        bool usingMpv;
+        bool mpvLoaded;
+        int mpvStartTick;
         TextBlock loadingText;
         Grid stage;
         Image glassBg;
@@ -584,10 +591,10 @@ namespace QuickLook
             double[] target;
             if (initialIsAudio)
             {
-                double aw = Math.Min(wa.Width * 0.72, 900);
-                double ah = Math.Min(wa.Height * 0.68, 470);
-                if (aw < 420) aw = 420;
-                if (ah < 280) ah = 280;
+                double aw = Math.Min(wa.Width * 0.64, 800);
+                double ah = Math.Min(wa.Height * 0.64, 430);
+                if (aw < 360) aw = 360;
+                if (ah < 240) ah = 240;
                 target = new double[] { aw, ah };
             }
             else if (initialIsOffice && IsDocPagePath(items[index].Path))
@@ -798,7 +805,8 @@ namespace QuickLook
                 {
                     try
                     {
-                        if (player != null) player.Volume = volumeSlider.Value;
+                        if (mpvPlayer != null) mpvPlayer.SetVolume(volumeSlider.Value);
+                        else if (player != null) player.Volume = volumeSlider.Value;
                     }
                     catch { }
 
@@ -924,11 +932,18 @@ namespace QuickLook
                 draggingProgress = false;
                 progressHost.ReleaseMouseCapture();
                 HideBubble();
-                if (dragRatio >= 0 && player.NaturalDuration.HasTimeSpan)
+                if (dragRatio >= 0)
                 {
                     try
                     {
-                        player.Position = TimeSpan.FromMilliseconds(player.NaturalDuration.TimeSpan.TotalMilliseconds * dragRatio);
+                        if (usingMpv && mpvPlayer != null)
+                        {
+                            mpvPlayer.SeekAbsolute(mpvPlayer.GetDuration() * dragRatio);
+                        }
+                        else if (player.NaturalDuration.HasTimeSpan)
+                        {
+                            player.Position = TimeSpan.FromMilliseconds(player.NaturalDuration.TimeSpan.TotalMilliseconds * dragRatio);
+                        }
                     }
                     catch { }
                 }
@@ -991,6 +1006,14 @@ namespace QuickLook
                 cp.Children.Add(csp);
                 stage.Children.Add(cp);
                 convertPanel = cp;
+                mpvPanel = new System.Windows.Forms.Panel();
+                mpvPanel.BackColor = System.Drawing.Color.Black;
+                mpvPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+                mpvHost = new System.Windows.Forms.Integration.WindowsFormsHost();
+                mpvHost.Child = mpvPanel;
+                mpvHost.Focusable = false;
+                mpvHost.Visibility = Visibility.Collapsed;
+                stage.Children.Add(mpvHost);
                 stage.SizeChanged += delegate { if (isImage) ClampImagePan(); };
             }
             PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
@@ -1075,6 +1098,7 @@ namespace QuickLook
             Closed += delegate
             {
                 CancelConvert();
+                StopMpv();
                 if (timer != null) timer.Stop();
                 if (openWatchdog != null) openWatchdog.Stop();
                 try { player.Close(); } catch { }
@@ -1388,6 +1412,8 @@ namespace QuickLook
             isAudio = AppInfo.IsAudio(item.Path);
             triedConverted = false;
             convertFailed = false;
+            triedMpv = false;
+            StopMpv();
             if (isImage && gridItems == null && items.Count == 1)
             {
                 SetupImageGrid();
@@ -1443,26 +1469,19 @@ namespace QuickLook
             if (rotateBtn != null) rotateBtn.Visibility = Visibility.Visible;
             if (fullscreenBtn != null) fullscreenBtn.Visibility = Visibility.Visible;
             ApplyVideoLook();
-            string videoSource = item.Path;
-            try
+            if (LooksLikeAv1(item.Path) && MpvPlayer.IsAvailable && StartMpv(item.Path))
             {
-                string cachedConv = GetConvertCachePath(item.Path);
-                if (cachedConv != null && File.Exists(cachedConv) && new FileInfo(cachedConv).Length > 4096)
-                {
-                    videoSource = cachedConv;
-                    triedConverted = true;
-                    Log.Write("using cached conversion: " + cachedConv);
-                }
+                Log.Write("LoadVideo via mpv: " + item.Path);
+                return;
             }
-            catch { }
-            player.Source = new Uri(videoSource);
+            player.Source = new Uri(item.Path);
             player.Position = TimeSpan.Zero;
             isPlaying = true;
             UpdatePlayGlyph();
             if (IsLoaded)
             {
                 player.Play();
-                Log.Write("LoadVideo play: " + videoSource);
+                Log.Write("LoadVideo play: " + item.Path);
                 StartOpenWatchdog();
             }
         }
@@ -1744,20 +1763,129 @@ namespace QuickLook
             convertSourcePath = null;
         }
 
+        static bool LooksLikeAv1(string path)
+        {
+            try
+            {
+                using (FileStream fs = File.OpenRead(path))
+                {
+                    int len = (int)Math.Min(4 * 1024 * 1024, fs.Length);
+                    byte[] buf = new byte[len];
+                    int read = 0;
+                    while (read < len)
+                    {
+                        int n = fs.Read(buf, read, len - read);
+                        if (n <= 0) break;
+                        read += n;
+                    }
+                    string s = System.Text.Encoding.ASCII.GetString(buf, 0, read);
+                    return s.IndexOf("av01", StringComparison.Ordinal) >= 0
+                        || s.IndexOf("V_AV1", StringComparison.Ordinal) >= 0;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        bool TryMpvFallback()
+        {
+            if (isAudio || triedMpv || items.Count <= index) return false;
+            return StartMpv(items[index].Path);
+        }
+
+        bool StartMpv(string path)
+        {
+            if (mpvPlayer != null) StopMpv();
+            if (!MpvPlayer.IsAvailable || mpvHost == null || mpvPanel == null) return false;
+            triedMpv = true;
+            try
+            {
+                mpvHost.Visibility = Visibility.Visible;
+                mpvHost.UpdateLayout();
+                IntPtr hwnd = mpvPanel.Handle;
+                mpvPlayer = new MpvPlayer(hwnd, path);
+                usingMpv = true;
+                mpvLoaded = false;
+                mpvStartTick = Environment.TickCount;
+                videoBox.Visibility = Visibility.Collapsed;
+                if (audioBox != null) audioBox.Visibility = Visibility.Collapsed;
+                errorPanel.Visibility = Visibility.Collapsed;
+                if (convertPanel != null) convertPanel.Visibility = Visibility.Collapsed;
+                if (trimBtn != null) trimBtn.Visibility = Visibility.Collapsed;
+                if (rotateBtn != null) rotateBtn.Visibility = Visibility.Collapsed;
+                if (loadingText != null) loadingText.Visibility = Visibility.Visible;
+                Log.Write("mpv start: " + path);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("mpv start failed: " + ex.Message);
+                StopMpv();
+                return false;
+            }
+        }
+
+        void StopMpv()
+        {
+            if (mpvPlayer != null)
+            {
+                try { mpvPlayer.Dispose(); } catch { }
+                mpvPlayer = null;
+            }
+            usingMpv = false;
+            mpvLoaded = false;
+            if (mpvHost != null) mpvHost.Visibility = Visibility.Collapsed;
+        }
+
+        void OnMpvLoaded()
+        {
+            mediaOpened = true;
+            loadingText.Visibility = Visibility.Collapsed;
+            errorPanel.Visibility = Visibility.Collapsed;
+            videoBox.Visibility = Visibility.Collapsed;
+            if (audioBox != null) audioBox.Visibility = Visibility.Collapsed;
+            mpvHost.Visibility = Visibility.Visible;
+            if (trimBtn != null) trimBtn.Visibility = Visibility.Collapsed;
+            if (rotateBtn != null) rotateBtn.Visibility = Visibility.Collapsed;
+            isPlaying = true;
+            UpdatePlayGlyph();
+            int w, h;
+            mpvPlayer.GetVideoSize(out w, out h);
+            Log.Write("mpv opened: " + w + "x" + h);
+            if (w > 0 && h > 0) AdjustWindowSize(w, h);
+            UpdateHeader();
+            UpdateProgress();
+        }
+
+        void OnMpvLoadFailed()
+        {
+            Log.Write("mpv load failed or timed out");
+            StopMpv();
+            if (TryConvertFallback()) return;
+            errorPanel.Visibility = Visibility.Visible;
+            errorDetail.Text = (items.Count > index ? items[index].Name : "")
+                + "\n\n\u89C6\u9891\u7F16\u7801\u4E0D\u53D7\u652F\u6301\uFF08\u5982 AV1\uFF09\uFF0C\u76F4\u63A5\u64AD\u653E\u548C\u81EA\u52A8\u8F6C\u7801\u90FD\u5931\u8D25\u4E86\u3002\u8BF7\u7528\u9ED8\u8BA4\u5E94\u7528\u6253\u5F00\u3002";
+            isPlaying = false;
+            UpdatePlayGlyph();
+            UpdateHeader();
+        }
+
         Grid BuildAudioBox()
         {
             Grid box = new Grid();
             box.Visibility = Visibility.Collapsed;
             box.HorizontalAlignment = HorizontalAlignment.Stretch;
             box.VerticalAlignment = VerticalAlignment.Center;
-            box.Margin = new Thickness(40, 0, 40, 0);
+            box.Margin = new Thickness(16, 0, 24, 0);
             box.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            box.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.1, GridUnitType.Star) });
+            box.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
             Border art = new Border();
-            art.Width = 220;
-            art.Height = 220;
-            art.CornerRadius = new CornerRadius(22);
-            art.HorizontalAlignment = HorizontalAlignment.Center;
+            art.Width = 190;
+            art.Height = 190;
+            art.CornerRadius = new CornerRadius(20);
+            art.HorizontalAlignment = HorizontalAlignment.Left;
             art.VerticalAlignment = VerticalAlignment.Center;
             LinearGradientBrush gb = new LinearGradientBrush();
             gb.StartPoint = new Point(0, 0);
@@ -1778,7 +1906,7 @@ namespace QuickLook
             TextBlock note = new TextBlock();
             note.Text = "\u266B";
             note.FontFamily = new FontFamily("Segoe UI Symbol");
-            note.FontSize = 100;
+            note.FontSize = 88;
             note.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0x7C, 0x7C, 0x86) : Color.FromRgb(0xC4, 0xC4, 0xCC));
             note.HorizontalAlignment = HorizontalAlignment.Center;
             note.VerticalAlignment = VerticalAlignment.Center;
@@ -1790,11 +1918,11 @@ namespace QuickLook
             audioDurationText = new TextBlock();
             audioDurationText.Text = "\u65F6\u95F4\uFF1A--:--";
             audioDurationText.FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
-            audioDurationText.FontSize = 20;
+            audioDurationText.FontSize = 19;
             audioDurationText.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0xE0, 0xE0, 0xE6) : Color.FromRgb(0x55, 0x55, 0x5C));
             audioDurationText.VerticalAlignment = VerticalAlignment.Center;
             audioDurationText.HorizontalAlignment = HorizontalAlignment.Left;
-            audioDurationText.Margin = new Thickness(14, 0, 0, 0);
+            audioDurationText.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(audioDurationText, 1);
             box.Children.Add(audioDurationText);
             return box;
@@ -2348,6 +2476,16 @@ namespace QuickLook
             string meta;
             if (items.Count > 1) meta = string.Format("{0} / {1}", index + 1, items.Count);
             else meta = "\u7A7A\u683C\u5173\u95ED";
+            if (usingMpv && mpvPlayer != null)
+            {
+                int vw, vh;
+                mpvPlayer.GetVideoSize(out vw, out vh);
+                TimeSpan durM = TimeSpan.FromSeconds(mpvPlayer.GetDuration());
+                if (vw > 0 && vh > 0) meta += "   ·   " + vw + " × " + vh;
+                if (durM > TimeSpan.Zero) meta += "   ·   " + FormatDuration(durM);
+                subText.Text = meta;
+                return;
+            }
             if (isAudio)
             {
                 TimeSpan durA = TimeSpan.Zero;
@@ -2409,6 +2547,10 @@ namespace QuickLook
             videoBox.Visibility = Visibility.Collapsed;
             if (isAudio && audioBox != null) audioBox.Visibility = Visibility.Collapsed;
             string name = items.Count > index ? items[index].Name : "";
+            if (!isAudio && TryMpvFallback())
+            {
+                return;
+            }
             if (!isAudio && TryConvertFallback())
             {
                 return;
@@ -2481,7 +2623,24 @@ namespace QuickLook
 
         void TogglePlay()
         {
-            if (isImage || player.Source == null) return;
+            if (isImage) return;
+            if (usingMpv && mpvPlayer != null)
+            {
+                if (isPlaying)
+                {
+                    mpvPlayer.Pause();
+                    isPlaying = false;
+                }
+                else
+                {
+                    if (mpvPlayer.IsEof()) mpvPlayer.SeekAbsolute(0);
+                    mpvPlayer.Play();
+                    isPlaying = true;
+                }
+                UpdatePlayGlyph();
+                return;
+            }
+            if (player.Source == null) return;
             if (isPlaying)
             {
                 player.Pause();
@@ -2500,7 +2659,8 @@ namespace QuickLook
         void ToggleMute()
         {
             muted = !muted;
-            player.IsMuted = muted;
+            if (mpvPlayer != null) mpvPlayer.SetMuted(muted);
+            else player.IsMuted = muted;
             UpdateMuteGlyph();
         }
 
@@ -2613,7 +2773,8 @@ namespace QuickLook
 
         void UpdateMuteGlyph()
         {
-            muteBtn.Content = (muted || player.Volume <= 0.001) ? "\uE74F" : "\uE767";
+            bool zeroVol = mpvPlayer != null ? (volumeSlider != null && volumeSlider.Value <= 0.001) : (player.Volume <= 0.001);
+            muteBtn.Content = (muted || zeroVol) ? "\uE74F" : "\uE767";
         }
 
         void Rotate(double delta)
@@ -2805,7 +2966,14 @@ namespace QuickLook
 
         void SeekBy(double seconds)
         {
-            if (isImage || !player.NaturalDuration.HasTimeSpan) return;
+            if (isImage) return;
+            if (usingMpv && mpvPlayer != null)
+            {
+                mpvPlayer.SeekRelative(seconds);
+                UpdateProgress();
+                return;
+            }
+            if (!player.NaturalDuration.HasTimeSpan) return;
             double total = player.NaturalDuration.TimeSpan.TotalSeconds;
             if (total <= 0) return;
             double pos = player.Position.TotalSeconds + seconds;
@@ -2857,7 +3025,28 @@ namespace QuickLook
 
         void SeekFromMouse(MouseEventArgs e)
         {
-            if (isImage || !player.NaturalDuration.HasTimeSpan) return;
+            if (isImage) return;
+            if (usingMpv && mpvPlayer != null)
+            {
+                double totalMpv = mpvPlayer.GetDuration() * 1000.0;
+                if (totalMpv <= 0) return;
+                double widthMpv = progressHost.ActualWidth;
+                if (widthMpv <= 0) return;
+                double xMpv = e.GetPosition(progressHost).X;
+                double ratioMpv = Math.Max(0, Math.Min(1, xMpv / widthMpv));
+                dragRatio = ratioMpv;
+                UpdateProgressBar(ratioMpv);
+                timeText.Text = FormatDuration(TimeSpan.FromMilliseconds(totalMpv * ratioMpv)) + " / " + FormatDuration(TimeSpan.FromMilliseconds(totalMpv));
+                ShowBubble(ratioMpv, totalMpv);
+                int nowMpv = Environment.TickCount;
+                if (nowMpv - lastProgressSeekTick >= 140)
+                {
+                    lastProgressSeekTick = nowMpv;
+                    mpvPlayer.SeekAbsolute(totalMpv * ratioMpv / 1000.0);
+                }
+                return;
+            }
+            if (!player.NaturalDuration.HasTimeSpan) return;
             double total = player.NaturalDuration.TimeSpan.TotalMilliseconds;
             if (total <= 0) return;
             double width = progressHost.ActualWidth;
@@ -2921,6 +3110,41 @@ namespace QuickLook
         void UpdateProgress()
         {
             if (player == null || isImage) return;
+            if (usingMpv && mpvPlayer != null)
+            {
+                if (!mpvLoaded)
+                {
+                    if (mpvPlayer.GetDuration() > 0.05)
+                    {
+                        mpvLoaded = true;
+                        OnMpvLoaded();
+                    }
+                    else if (Environment.TickCount - mpvStartTick > 6000)
+                    {
+                        OnMpvLoadFailed();
+                    }
+                    return;
+                }
+                double totalMpv = mpvPlayer.GetDuration() * 1000.0;
+                double posMpv = mpvPlayer.GetPosition() * 1000.0;
+                if (!draggingProgress)
+                {
+                    double ratioMpv = totalMpv > 0 ? Math.Max(0, Math.Min(1, posMpv / totalMpv)) : 0;
+                    UpdateProgressBar(ratioMpv);
+                }
+                else if (dragRatio >= 0)
+                {
+                    UpdateProgressBar(dragRatio);
+                    posMpv = totalMpv * dragRatio;
+                }
+                timeText.Text = FormatDuration(TimeSpan.FromMilliseconds(posMpv)) + " / " + FormatDuration(TimeSpan.FromMilliseconds(totalMpv));
+                if (isPlaying && mpvPlayer.IsEof())
+                {
+                    isPlaying = false;
+                    UpdatePlayGlyph();
+                }
+                return;
+            }
             double total = 0;
             try { if (player.NaturalDuration.HasTimeSpan) total = player.NaturalDuration.TimeSpan.TotalMilliseconds; } catch { }
             double pos = 0;

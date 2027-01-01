@@ -13,11 +13,11 @@ Windows 文件快览工具：在资源管理器或桌面上选中文件，按空
   - 音频：mp3 / wav / m4a / aac / flac / wma / ogg / opus 等（取决于系统解码器）
   - 图片：jpg / png / gif / bmp / tif / webp / RAW（DNG / CR3 / CR2 / NEF / ARW / ORF / RW2 / RAF 等）
   - Office：.docx / .xlsx / .pptx（内置解析，无需 Office）、.pdf、.doc / .xls / .ppt（需本机安装 Microsoft Office，直接调用 Office 预览组件）
-  - AV1 等内置播放器不支持的视频编码：自动用自带 ffmpeg 转成 720p H.264 预览（首次约 10 秒，缓存后秒开）；转换失败时提示用默认应用打开
+  - AV1 等 WPF 播放器不支持的视频编码：用自带 libmpv 直接硬解播放（1080p 不转码）；仍打不开时自动用 ffmpeg 转 720p H.264 预览（首次约 10 秒，缓存后秒开）
 - 预览窗口：
   - 左上角 × 关闭；右上角全屏、裁剪（视频）、旋转、用默认应用打开
   - 视频：底部快退 10 秒 / 播放 / 快进 10 秒、进度条、音量
-  - 音频：窗口中间显示专辑封面（没有封面时显示音符图标）与时长，底部播放条与视频一致，支持后退/前进 15 秒、播放暂停、进度、时间与音量
+  - 音频：窗口中间显示专辑封面（没有封面时显示音符图标）与时长，底部播放条与视频一致，支持后退/前进 15 秒、播放暂停、进度、时间与音量；默认窗口 800×430，封面区更紧凑
   - Word / PDF：页面连续滚动、Ctrl+滚轮或触控板捏合缩放、放大后拖动平移
   - 窗口边缘和四角可拖动改变大小，内容按比例自适应
   - 锁定预览时在资源管理器点击 / 框选其他文件会自动切换到新文件
@@ -42,7 +42,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build_installer.ps1
 
 - 源码在 `src\`：`Program.cs`（入口 / 托盘 / 单实例）、`KeyboardController.cs`（空格状态机）、`ShellContext.cs`（资源管理器选中读取）、`PreviewWindow.cs`（预览窗口）、`OfficePreview.cs`（Office / PDF 渲染）、`LegacyPreview.cs`（旧版 Office 预览组件宿主）、`AboutDialog.cs`、`Theme.cs`、`Glass.cs`、`AppInfo.cs`、`Native.cs` 等。
 - 安装器源码在 `installer\`：`InstallerProgram.cs`、`InstallerCore.cs`、`InstallerWindow.cs`。
-- 主程序使用 .NET Framework 4.8 + csc（C# 5）编译，不依赖第三方库；裁剪 / 旋转写回视频依赖 `dist\tools\ffmpeg.exe`。
+- 主程序使用 .NET Framework 4.8 + csc（C# 5）编译，不依赖第三方 .NET 库；AV1 等 WPF 播放器不支持的编码用 `dist\tools\libmpv-2.dll`（mpv，GPLv2+，源码：https://github.com/mpv-player/mpv ）直接播放；裁剪 / 旋转写回视频以及转码兜底依赖 `dist\tools\ffmpeg.exe`。
 
 ### 调试参数
 
