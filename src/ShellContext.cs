@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -95,6 +96,80 @@ namespace QuickLook
             return kind;
         }
 
+        static Type shellTypeCached;
+        static object shellApp;
+
+        static object GetShell()
+        {
+            try
+            {
+                if (shellApp == null)
+                {
+                    if (shellTypeCached == null) shellTypeCached = Type.GetTypeFromProgID("Shell.Application");
+                    if (shellTypeCached == null) return null;
+                    shellApp = Activator.CreateInstance(shellTypeCached);
+                }
+                return shellApp;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("GetShell failed: " + ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Cold-start warm-up: the first Shell.Application activation, first UIA call and first
+        /// folder/item query each cost hundreds of ms. Do them once at startup so the first Space
+        /// preview is as fast as later ones.
+        /// </summary>
+        public static void Prewarm()
+        {
+            int t0 = Environment.TickCount;
+            try
+            {
+                object shell = GetShell();
+                if (shell != null)
+                {
+                    dynamic d = shell;
+                    try { int w, h; GetMediaSize(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app.ico"), out w, out h); } catch { }
+                    try { System.Windows.Automation.AutomationElement fe = System.Windows.Automation.AutomationElement.FocusedElement; } catch { }
+                    try
+                    {
+                        object windows = d.Windows();
+                        try
+                        {
+                            dynamic dw = windows;
+                            int count = 0;
+                            try { count = dw.Count; } catch { count = 0; }
+                            for (int i = 0; i < count && i < 6; i++)
+                            {
+                                object win = null;
+                                try
+                                {
+                                    win = dw.Item(i);
+                                    dynamic dwin = win;
+                                    IntPtr hwnd = IntPtr.Zero;
+                                    try { hwnd = (IntPtr)dwin.HWND; } catch { }
+                                    if (hwnd == IntPtr.Zero) continue;
+                                    ShellWindowKind kind = GetShellWindowKind(hwnd);
+                                    if (kind == ShellWindowKind.None) continue;
+                                    GetSelectedVideos(hwnd, kind);
+                                    break;
+                                }
+                                catch { }
+                                finally { Release(win); }
+                            }
+                        }
+                        finally { Release(windows); }
+                    }
+                    catch { }
+                }
+            }
+            catch (Exception ex) { Log.Write("shell prewarm failed: " + ex.Message); }
+            Log.Write("shell prewarmed in " + (Environment.TickCount - t0) + "ms");
+        }
+
         public static List<VideoItem> GetSelectedVideos(IntPtr foreground, ShellWindowKind kind)
         {
             List<VideoItem> result = new List<VideoItem>();
@@ -103,9 +178,7 @@ namespace QuickLook
             object shell = null;
             try
             {
-                Type shellType = Type.GetTypeFromProgID("Shell.Application");
-                if (shellType == null) return result;
-                shell = Activator.CreateInstance(shellType);
+                shell = GetShell();
                 if (shell == null) return result;
 
                 dynamic dshell = shell;
@@ -213,10 +286,6 @@ namespace QuickLook
             catch (Exception ex)
             {
                 Log.Write("ShellContext.GetSelectedVideos failed: " + ex);
-            }
-            finally
-            {
-                Release(shell);
             }
 
             result.Sort(delegate(VideoItem a, VideoItem b)
@@ -490,9 +559,8 @@ namespace QuickLook
             object item = null;
             try
             {
-                Type shellType = Type.GetTypeFromProgID("Shell.Application");
-                if (shellType == null) return;
-                shell = Activator.CreateInstance(shellType);
+                shell = GetShell();
+                if (shell == null) return;
                 dynamic dshell = shell;
                 folder = dshell.NameSpace(System.IO.Path.GetDirectoryName(path));
                 if (folder == null) return;
@@ -520,7 +588,6 @@ namespace QuickLook
             {
                 Release(item);
                 Release(folder);
-                Release(shell);
             }
         }
 

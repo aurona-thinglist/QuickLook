@@ -164,18 +164,25 @@ namespace QuickLook
             }
             Log.Write("QuickLook running. Hold Space over a selected video to preview.");
 
-            // Warm up the XAML parser so the first preview opens without the ~700ms parse stall.
+            // Warm up everything the first preview would otherwise pay for: XAML/window construction,
+            // glass capture, Shell.Application COM, UIA and shell item properties. The first Space
+            // preview then costs the same as the second one.
             app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(delegate
             {
+                int pw0 = Environment.TickCount;
                 try
                 {
-                    System.Windows.Markup.XamlReader.Parse(PreviewWindow.PreviewXaml);
                     Glass.Prewarm();
-                    Log.Write("xaml prewarmed");
+                    ShellContext.Prewarm();
+                    System.Collections.Generic.List<VideoItem> warmItems = new System.Collections.Generic.List<VideoItem>();
+                    warmItems.Add(new VideoItem(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app.ico")));
+                    PreviewWindow warm = new PreviewWindow(warmItems, 0);
+                    warm = null;
+                    Log.Write("prewarmed in " + (Environment.TickCount - pw0) + "ms");
                 }
                 catch (Exception ex)
                 {
-                    Log.Write("xaml prewarm failed: " + ex.Message);
+                    Log.Write("prewarm failed: " + ex.Message);
                 }
             }));
 

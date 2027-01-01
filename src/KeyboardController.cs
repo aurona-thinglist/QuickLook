@@ -138,14 +138,7 @@ namespace QuickLook
             try
             {
                 pollTicks++;
-                if (state == State.Latched && preview != null && Environment.TickCount - lastSelectionCheck > 350)
-                {
-                    lastSelectionCheck = Environment.TickCount;
-                    if (Native.GetForegroundWindow() == preview.ExplorerWindow)
-                    {
-                        TryRetargetFromSelection();
-                    }
-                }
+
                 bool down = Native.IsKeyDown(Native.VK_SPACE);
                 if (down && !pollSpaceDown)
                 {
