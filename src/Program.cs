@@ -174,24 +174,34 @@ namespace QuickLook
                 {
                     Glass.Prewarm();
                     ShellContext.Prewarm();
+
+                    // Warm PreviewWindow construction / XAML without ever showing it.
                     System.Collections.Generic.List<VideoItem> warmItems = new System.Collections.Generic.List<VideoItem>();
                     warmItems.Add(new VideoItem(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app.ico")));
-                    // Actually show the window once (offscreen, never activated) so WPF has created
-                    // its first window / render target by the time the user presses Space.
                     PreviewWindow warm = new PreviewWindow(warmItems, 0, true);
-                    warm.ShowInTaskbar = false;
-                    warm.Topmost = false;
-                    warm.ShowActivated = false;
-                    warm.WindowStartupLocation = WindowStartupLocation.Manual;
-                    warm.Left = -30000;
-                    warm.Top = -30000;
-                    warm.Show();
+                    warm = null;
+                    // Show a tiny, fully transparent window once so WPF has created its first
+                    // window / render target before the user presses Space. It must stay invisible:
+                    // the earlier version reused PreviewWindow here and briefly flashed it on screen.
+                    Window warmWin = new Window();
+                    warmWin.WindowStyle = WindowStyle.None;
+                    warmWin.Background = System.Windows.Media.Brushes.Transparent;
+                    warmWin.ShowInTaskbar = false;
+                    warmWin.ShowActivated = false;
+                    warmWin.Topmost = false;
+                    warmWin.WindowStartupLocation = WindowStartupLocation.Manual;
+                    warmWin.Left = -30000;
+                    warmWin.Top = -30000;
+                    warmWin.Width = 320;
+                    warmWin.Height = 240;
+                    warmWin.Opacity = 0;
+                    warmWin.Show();
                     DispatcherTimer closePrewarm = new DispatcherTimer(DispatcherPriority.Background);
-                    closePrewarm.Interval = TimeSpan.FromMilliseconds(500);
+                    closePrewarm.Interval = TimeSpan.FromMilliseconds(300);
                     closePrewarm.Tick += delegate
                     {
                         closePrewarm.Stop();
-                        try { warm.Close(); } catch { }
+                        try { warmWin.Close(); } catch { }
                     };
                     closePrewarm.Start();
                     Log.Write("prewarmed in " + (Environment.TickCount - pw0) + "ms");
