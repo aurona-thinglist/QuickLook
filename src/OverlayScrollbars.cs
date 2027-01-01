@@ -8,21 +8,19 @@ using System.Windows.Threading;
 namespace QuickLook
 {
     /// <summary>
-    /// Slim semi-transparent scrollbars drawn over a ScrollViewer. They flash while the content
-    /// scrolls (wheel, drag, keyboard / page buttons) and fade out shortly after scrolling stops.
-    /// They are purely indicative (hit-test invisible) so drag-to-pan keeps working everywhere.
+    /// Slim semi-transparent scrollbars drawn over a ScrollViewer (auto mode) or driven manually
+    /// (image zoom/pan). They flash while the content scrolls and fade out shortly after.
+    /// Purely indicative: hit-test invisible, so drag-to-pan keeps working everywhere.
     /// </summary>
     public sealed class AutoHideScrollBars : Grid
     {
-        readonly ScrollViewer sv;
+        ScrollViewer sv;
         readonly Canvas canvas;
         readonly Border vTrack, vThumb, hTrack, hThumb;
         readonly DispatcherTimer hideTimer;
-        bool animating;
 
-        public AutoHideScrollBars(ScrollViewer scroll)
+        public AutoHideScrollBars()
         {
-            sv = scroll;
             IsHitTestVisible = false;
             ClipToBounds = true;
             Background = Brushes.Transparent;
@@ -65,23 +63,56 @@ namespace QuickLook
                 FadeOut();
             };
 
+            SizeChanged += delegate { UpdateBars(); };
+            Loaded += delegate { UpdateBars(); };
+        }
+
+        public AutoHideScrollBars(ScrollViewer scroll) : this()
+        {
+            sv = scroll;
             sv.ScrollChanged += delegate(object s, ScrollChangedEventArgs e)
             {
                 UpdateBars();
                 if (Math.Abs(e.VerticalChange) > 0.01 || Math.Abs(e.HorizontalChange) > 0.01)
                 {
-                    Flash();
+                    ShowBars();
                 }
             };
             sv.SizeChanged += delegate { UpdateBars(); };
-            SizeChanged += delegate { UpdateBars(); };
-            Loaded += delegate { UpdateBars(); };
         }
 
-        /// <summary>Show the bars and restart the idle timer (call when the user scrolls).</summary>
-        public void Flash()
+        /// <summary>Auto mode: recompute thumb geometry from the attached ScrollViewer.</summary>
+        public void UpdateBars()
         {
-            UpdateBars();
+            if (sv == null) return;
+            bool shown = sv.Visibility == Visibility.Visible;
+            double vw = sv.ViewportWidth, vh = sv.ViewportHeight;
+            double ew = sv.ExtentWidth, eh = sv.ExtentHeight;
+            bool needV = shown && vh > 0 && eh > vh + 1;
+            bool needH = shown && vw > 0 && ew > vw + 1;
+            double vr = (eh - vh) > 0 ? sv.VerticalOffset / (eh - vh) : 0;
+            double hr = (ew - vw) > 0 ? sv.HorizontalOffset / (ew - vw) : 0;
+            Apply(needV, vr, vh / Math.Max(1, eh), needH, hr, vw / Math.Max(1, ew));
+        }
+
+        /// <summary>Manual mode: show the bars for a pan/zoom gesture.</summary>
+        public void FlashManual(bool needV, double vOffsetRatio, double vViewportRatio,
+                                bool needH, double hOffsetRatio, double hViewportRatio)
+        {
+            Apply(needV, vOffsetRatio, vViewportRatio, needH, hOffsetRatio, hViewportRatio);
+            ShowBars();
+        }
+
+        public void HideNow()
+        {
+            hideTimer.Stop();
+            BeginAnimation(OpacityProperty, null);
+            Opacity = 0;
+            HideBars();
+        }
+
+        void ShowBars()
+        {
             if (!HasAnyBar()) return;
             hideTimer.Stop();
             BeginAnimation(OpacityProperty, null);
@@ -89,35 +120,27 @@ namespace QuickLook
             hideTimer.Start();
         }
 
+        bool HasAnyBar()
+        {
+            return vTrack.Visibility == Visibility.Visible || hTrack.Visibility == Visibility.Visible;
+        }
+
         void FadeOut()
         {
             if (Opacity <= 0.01) return;
             DoubleAnimation a = new DoubleAnimation(Opacity, 0.0, TimeSpan.FromMilliseconds(220));
-            animating = true;
             a.Completed += delegate
             {
-                animating = false;
                 BeginAnimation(OpacityProperty, null);
                 Opacity = 0;
             };
             BeginAnimation(OpacityProperty, a);
         }
 
-        bool HasAnyBar()
-        {
-            if (sv.Visibility != Visibility.Visible) return false;
-            return sv.ExtentHeight > sv.ViewportHeight + 1 || sv.ExtentWidth > sv.ViewportWidth + 1;
-        }
-
-        void UpdateBars()
+        void Apply(bool needV, double vRatio, double vView, bool needH, double hRatio, double hView)
         {
             double w = ActualWidth, h = ActualHeight;
             if (w <= 1 || h <= 1) { HideBars(); return; }
-            bool shown = sv.Visibility == Visibility.Visible;
-            double vw = sv.ViewportWidth, vh = sv.ViewportHeight;
-            double ew = sv.ExtentWidth, eh = sv.ExtentHeight;
-            bool needV = shown && vh > 0 && eh > vh + 1;
-            bool needH = shown && vw > 0 && ew > vw + 1;
             vTrack.Visibility = vThumb.Visibility = needV ? Visibility.Visible : Visibility.Collapsed;
             hTrack.Visibility = hThumb.Visibility = needH ? Visibility.Visible : Visibility.Collapsed;
             if (!needV && !needH) return;
@@ -131,17 +154,13 @@ namespace QuickLook
                 if (trackH < 1) { vTrack.Visibility = vThumb.Visibility = Visibility.Collapsed; }
                 else
                 {
-                    double thumbH = Math.Max(26, trackH * Math.Min(1.0, vh / eh));
+                    double thumbH = Math.Max(26, trackH * Clamp01(vView));
                     if (thumbH > trackH) thumbH = trackH;
-                    double maxOffset = eh - vh;
-                    double ratio = maxOffset > 0 ? sv.VerticalOffset / maxOffset : 0;
-                    if (ratio < 0) ratio = 0;
-                    if (ratio > 1) ratio = 1;
                     Canvas.SetLeft(vTrack, trackX);
                     Canvas.SetTop(vTrack, trackY);
                     vTrack.Height = trackH;
                     Canvas.SetLeft(vThumb, trackX + (bar - thick) / 2.0);
-                    Canvas.SetTop(vThumb, trackY + (trackH - thumbH) * ratio);
+                    Canvas.SetTop(vThumb, trackY + (trackH - thumbH) * Clamp01(vRatio));
                     vThumb.Height = thumbH;
                 }
             }
@@ -153,20 +172,23 @@ namespace QuickLook
                 if (trackW < 1) { hTrack.Visibility = hThumb.Visibility = Visibility.Collapsed; }
                 else
                 {
-                    double thumbW = Math.Max(26, trackW * Math.Min(1.0, vw / ew));
+                    double thumbW = Math.Max(26, trackW * Clamp01(hView));
                     if (thumbW > trackW) thumbW = trackW;
-                    double maxOffset = ew - vw;
-                    double ratio = maxOffset > 0 ? sv.HorizontalOffset / maxOffset : 0;
-                    if (ratio < 0) ratio = 0;
-                    if (ratio > 1) ratio = 1;
                     Canvas.SetLeft(hTrack, trackX);
                     Canvas.SetTop(hTrack, trackY);
                     hTrack.Width = trackW;
-                    Canvas.SetLeft(hThumb, trackX + (trackW - thumbW) * ratio);
+                    Canvas.SetLeft(hThumb, trackX + (trackW - thumbW) * Clamp01(hRatio));
                     Canvas.SetTop(hThumb, trackY + (bar - thick) / 2.0);
                     hThumb.Width = thumbW;
                 }
             }
+        }
+
+        static double Clamp01(double v)
+        {
+            if (v < 0) return 0;
+            if (v > 1) return 1;
+            return v;
         }
 
         void HideBars()

@@ -417,6 +417,7 @@ namespace QuickLook
         Image glassBg;
         double imageZoom = 1;
         TransformGroup imageTransform;
+        AutoHideScrollBars imageScrollBars;
         ScaleTransform imageZoomTransform;
         TranslateTransform imagePanTransform;
         bool draggingImage;
@@ -905,6 +906,11 @@ namespace QuickLook
                 pic.RenderTransformOrigin = new Point(0.5, 0.5);
                 pic.RenderTransform = imageTransform;
             }
+            if (stage != null)
+            {
+                imageScrollBars = new AutoHideScrollBars();
+                stage.Children.Add(imageScrollBars);
+            }
             PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
             {
                 if (!isImage) return;
@@ -926,6 +932,7 @@ namespace QuickLook
                         imagePanTransform.X = 0;
                         imagePanTransform.Y = 0;
                     }
+                    if (imageScrollBars != null) imageScrollBars.HideNow();
                     zoomResetBtn.Visibility = Visibility.Collapsed;
                 };
             }
@@ -938,6 +945,7 @@ namespace QuickLook
                     imageDragStart = e.GetPosition(stage);
                     stage.Cursor = HandCursor.Open;
                     stage.CaptureMouse();
+                    UpdateImageScrollIndicators();
                     e.Handled = true;
                 };
                 stage.MouseMove += delegate(object s, MouseEventArgs e)
@@ -951,6 +959,7 @@ namespace QuickLook
                     imagePanTransform.X = Math.Max(-maxPanX, Math.Min(maxPanX, imagePanTransform.X));
                     imagePanTransform.Y = Math.Max(-maxPanY, Math.Min(maxPanY, imagePanTransform.Y));
                     imageDragStart = p;
+                    UpdateImageScrollIndicators();
                 };
                 stage.MouseLeftButtonUp += delegate
                 {
@@ -1282,6 +1291,7 @@ namespace QuickLook
 
         void LoadItem(int i)
         {
+            if (imageScrollBars != null) imageScrollBars.HideNow();
             index = i;
             VideoItem item = items[index];
             isImage = AppInfo.IsImage(item.Path);
@@ -1908,15 +1918,36 @@ namespace QuickLook
         void ApplyImageZoom(double factor)
         {
             if (imageZoomTransform == null || factor <= 0) return;
-            imageZoom = Math.Max(0.2, Math.Min(6.0, imageZoom * factor));
+            double prev = imageZoom;
+            // 100% (the size the image had when it opened) is the minimum zoom.
+            imageZoom = Math.Max(1.0, Math.Min(6.0, imageZoom * factor));
+            if (imageZoom <= 1.0001 && prev > 1.0001 && imagePanTransform != null)
+            {
+                imagePanTransform.X = 0;
+                imagePanTransform.Y = 0;
+            }
             imageZoomTransform.ScaleX = imageZoom;
             imageZoomTransform.ScaleY = imageZoom;
             if (zoomResetBtn != null)
             {
                 zoomResetBtn.Visibility = imageZoom > 1.01 ? Visibility.Visible : Visibility.Collapsed;
             }
+            UpdateImageScrollIndicators();
         }
-
+        void UpdateImageScrollIndicators()
+        {
+            if (imageScrollBars == null || stage == null || pic == null || imagePanTransform == null) return;
+            double sw = stage.ActualWidth, sh = stage.ActualHeight;
+            if (sw <= 1 || sh <= 1 || pic.ActualWidth <= 0 || pic.ActualHeight <= 0) return;
+            double maxPanX = Math.Max(0, (pic.ActualWidth * imageZoom - sw) / 2);
+            double maxPanY = Math.Max(0, (pic.ActualHeight * imageZoom - sh) / 2);
+            bool needH = maxPanX > 1, needV = maxPanY > 1;
+            double hr = maxPanX > 0 ? (imagePanTransform.X + maxPanX) / (2 * maxPanX) : 0;
+            double vr = maxPanY > 0 ? (imagePanTransform.Y + maxPanY) / (2 * maxPanY) : 0;
+            double hView = maxPanX > 0 ? sw / (sw + 2 * maxPanX) : 1;
+            double vView = maxPanY > 0 ? sh / (sh + 2 * maxPanY) : 1;
+            imageScrollBars.FlashManual(needV, vr, vView, needH, hr, hView);
+        }
         void UpdatePlayGlyph()
         {
             if (playGlyph == null) return;
