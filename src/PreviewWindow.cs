@@ -448,6 +448,7 @@ namespace QuickLook
         System.Windows.Forms.Panel mpvLoadingPanel;
         System.Drawing.Font mpvLoadingFont;
         System.Drawing.Text.PrivateFontCollection mpvFontCollection;
+        System.Drawing.Image mpvGlassImage;
         TextBlock loadingText;
         Grid stage;
         Image glassBg;
@@ -874,6 +875,26 @@ namespace QuickLook
             return (UIElement)root;
         }
 
+        static System.Drawing.Image BitmapSourceToGdi(BitmapSource src)
+        {
+            if (src == null) return null;
+            try
+            {
+                PngBitmapEncoder enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(src));
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    enc.Save(ms);
+                    ms.Position = 0;
+                    using (System.Drawing.Image tmp = System.Drawing.Image.FromStream(ms))
+                    {
+                        return new System.Drawing.Bitmap(tmp);
+                    }
+                }
+            }
+            catch { return null; }
+        }
+
         void WireEvents()
         {
             header.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
@@ -1042,10 +1063,22 @@ namespace QuickLook
                 catch { }
                 if (mltFont == null) mltFont = new System.Drawing.Font("Microsoft YaHei UI", 9.75f);
                 mpvLoadingFont = mltFont;
+                mpvGlassImage = BitmapSourceToGdi(glassBg != null ? glassBg.Source as BitmapSource : null);
                 mpvLoadingPanel.Paint += delegate(object s, System.Windows.Forms.PaintEventArgs pe)
                 {
                     System.Drawing.Color tc = Theme.IsDark ? System.Drawing.Color.FromArgb(0x9C, 0x9C, 0xA6) : System.Drawing.Color.FromArgb(0x8E, 0x8E, 0x93);
-                    using (System.Drawing.Drawing2D.LinearGradientBrush lb = new System.Drawing.Drawing2D.LinearGradientBrush(mpvLoadingPanel.ClientRectangle, Theme.IsDark ? System.Drawing.Color.FromArgb(0x2C, 0x2C, 0x35) : System.Drawing.Color.FromArgb(0xF8, 0xF9, 0xFC), Theme.IsDark ? System.Drawing.Color.FromArgb(0x1A, 0x1A, 0x1F) : System.Drawing.Color.FromArgb(0xE7, 0xEA, 0xF0), 45f)) { pe.Graphics.FillRectangle(lb, mpvLoadingPanel.ClientRectangle); }
+                    if (mpvGlassImage != null)
+                    {
+                        pe.Graphics.DrawImage(mpvGlassImage, mpvLoadingPanel.ClientRectangle);
+                    }
+                    else
+                    {
+                        pe.Graphics.Clear(Theme.IsDark ? System.Drawing.Color.FromArgb(0x1B, 0x1B, 0x1E) : System.Drawing.Color.FromArgb(0xF5, 0xF5, 0xF7));
+                    }
+                    using (System.Drawing.SolidBrush veil = new System.Drawing.SolidBrush(Theme.IsDark ? System.Drawing.Color.FromArgb(0xC2, 0x17, 0x17, 0x19) : System.Drawing.Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF)))
+                    {
+                        pe.Graphics.FillRectangle(veil, mpvLoadingPanel.ClientRectangle);
+                    }
                     System.Windows.Forms.TextRenderer.DrawText(pe.Graphics, "\u52A0\u8F7D\u4E2D\u2026", mpvLoadingFont, mpvLoadingPanel.ClientRectangle, tc,
                         System.Windows.Forms.TextFormatFlags.HorizontalCenter | System.Windows.Forms.TextFormatFlags.VerticalCenter | System.Windows.Forms.TextFormatFlags.NoPrefix);
                 };
