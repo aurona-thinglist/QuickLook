@@ -1321,17 +1321,17 @@ namespace QuickLook
         {
             if (isOffice && officeScroll != null && officeScroll.Content is OfficeFlowViewer)
             {
-                double page = Math.Max(60, officeScroll.ViewportHeight * 0.85);
-                if (e.Key == Key.PageDown || e.Key == Key.Down)
+                OfficeFlowViewer fv = (OfficeFlowViewer)officeScroll.Content;
+                if (e.Key == Key.PageDown || e.Key == Key.Right || e.Key == Key.Down)
                 {
                     e.Handled = true;
-                    officeScroll.ScrollToVerticalOffset(Math.Min(officeScroll.ScrollableHeight, officeScroll.VerticalOffset + page));
+                    fv.NextPage();
                     return;
                 }
-                if (e.Key == Key.PageUp || e.Key == Key.Up)
+                if (e.Key == Key.PageUp || e.Key == Key.Left || e.Key == Key.Up)
                 {
                     e.Handled = true;
-                    officeScroll.ScrollToVerticalOffset(Math.Max(0, officeScroll.VerticalOffset - page));
+                    fv.PreviousPage();
                     return;
                 }
             }
@@ -2284,6 +2284,7 @@ namespace QuickLook
             {
                 if (officeScroll == null) return;
                 if (officeScroll.Content is OfficePageViewer) return;
+                if (officeScroll.Content is OfficeFlowViewer) return;
                 FrameworkElement fe = officeScroll.Content as FrameworkElement;
                 if (fe == null) return;
                 double natural = fe.Width;
@@ -2397,18 +2398,12 @@ namespace QuickLook
 
             officeViewer = officeScroll.Content as OfficePageViewer;
             OfficeFlowViewer flowViewer = officeScroll.Content as OfficeFlowViewer;
-            if (flowViewer != null)
-            {
-                flowViewer.PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
-                {
-                    double target = officeScroll.VerticalOffset - e.Delta * 0.6;
-                    if (target < 0) target = 0;
-                    if (target > officeScroll.ScrollableHeight) target = officeScroll.ScrollableHeight;
-                    officeScroll.ScrollToVerticalOffset(target);
-                    e.Handled = true;
-                };
-            }
             if (officeViewer != null)
+            {
+                officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            }
+            else if (flowViewer != null)
             {
                 officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
                 officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;

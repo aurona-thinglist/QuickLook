@@ -14,6 +14,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using System.Xml.Linq;
 
 namespace QuickLook
@@ -592,7 +593,7 @@ namespace QuickLook
             using (ZipArchive zip = OpenZip(path))
             {
                 XDocument doc = LoadEntry(zip, "word/document.xml");
-                if (doc == null || doc.Root == null) return Notice("文档内容缺失。", dark);
+                if (doc == null || doc.Root == null) return null;
                 DxContext ctx = new DxContext();
                 ctx.Zip = zip;
                 ctx.Dark = dark;
@@ -600,7 +601,7 @@ namespace QuickLook
                 LoadDocxStyles(ctx);
 
                 XElement body = doc.Root.Element(W + "body");
-                if (body == null) return Notice("文档内容缺失。", dark);
+                if (body == null) return null;
 
                 double pw = 11906, ml = 1800, mr = 1800, mt = 1440, mb = 1440;
                 XElement sect = null;
@@ -2237,19 +2238,21 @@ namespace QuickLook
             public TableCell Cell;
         }
 
-        static UIElement BuildDocxFlow(string path, bool dark)
+        static FlowDocument BuildDocxFlowDocument(string path, bool dark, out double pageW, out double pageH)
         {
+            pageW = 0;
+            pageH = 0;
             using (ZipArchive zip = OpenZip(path))
             {
                 XDocument doc = LoadEntry(zip, "word/document.xml");
-                if (doc == null || doc.Root == null) return Notice("文档内容缺失。", dark);
+                if (doc == null || doc.Root == null) return null;
                 DxContext ctx = new DxContext();
                 ctx.Zip = zip;
                 ctx.Dark = dark;
                 ctx.Rels = LoadRels(zip, "word/document.xml");
                 LoadDocxStyles(ctx);
                 XElement body = doc.Root.Element(W + "body");
-                if (body == null) return Notice("文档内容缺失。", dark);
+                if (body == null) return null;
 
                 double pw = 11906, ph = 16838, ml = 1800, mr = 1800, mt = 1440, mb = 1440;
                 XElement sect = null;
@@ -2275,8 +2278,8 @@ namespace QuickLook
                     }
                 }
 
-                double pageW = pw * TwipPx;
-                double pageH = ph * TwipPx;
+                pageW = pw * TwipPx;
+                pageH = ph * TwipPx;
                 // Slightly narrower side margins than the document's (keeps tables in place,
                 // uses more of the page width for reading).
                 double mL = ml * TwipPx * 0.8, mR = mr * TwipPx * 0.8;
@@ -2291,22 +2294,18 @@ namespace QuickLook
                 fd.Background = Brushes.White;
                 AddFlowBlocks(fd.Blocks, body, ctx, mR);
 
-                OfficeFlowViewer flow = new OfficeFlowViewer();
-                flow.PageWidthValue = pageW;
-                flow.PageHeightValue = pageH;
-                flow.Document = fd;
-                flow.IsToolBarVisible = false;
-                flow.IsSelectionEnabled = true;
-                flow.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
-                flow.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-                flow.BorderThickness = new Thickness(0);
-                flow.Padding = new Thickness(0);
-                flow.Background = Brushes.White;
-                flow.Width = pageW;
-                flow.Cursor = Cursors.IBeam;
-                flow.Focusable = true;
-                return flow;
+                return fd;
             }
+        }
+
+        static UIElement BuildDocxFlow(string path, bool dark)
+        {
+            double pageW, pageH;
+            FlowDocument live = BuildDocxFlowDocument(path, dark, out pageW, out pageH);
+            if (live == null) return Notice("文档内容缺失。", dark);
+            FlowDocument images = BuildDocxFlowDocument(path, dark, out pageW, out pageH);
+            if (images == null) images = live;
+            return new OfficeFlowViewer(live, images, pageW, pageH);
         }
 
         class FlowWriter
@@ -2922,10 +2921,365 @@ namespace QuickLook
     /// Continuous, page-stacked viewer for Word and PDF: pages scroll vertically with a visible
     /// divider between them, right scrollbar hidden, mouse wheel scrolls smoothly, pinch zooms.
     /// </summary>
-    public sealed class OfficeFlowViewer : FlowDocumentScrollViewer
+    /// <summary>
+    /// Paginated Word viewer. Pages are rendered as bitmaps for speed, while the page under the
+    /// viewport centre is replaced by a live FlowDocumentPageViewer so its text can be selected and
+    /// copied. Page size, page gaps and zoom match the original paginated rendering.
+    /// </summary>
+    public sealed class OfficeFlowViewer : Grid
     {
-        public double PageWidthValue { get; set; }
-        public double PageHeightValue { get; set; }
+        ScrollViewer scroll;
+        StackPanel stack;
+        FlowDocument liveDoc;
+        DocumentPaginator paginator;
+        readonly Dictionary<int, BitmapSource> cache = new Dictionary<int, BitmapSource>();
+        readonly List<Image> pageImages = new List<Image>();
+        readonly List<Grid> pageCells = new List<Grid>();
+        FlowDocumentPageViewer liveViewer;
+        int livePage = -1;
+        readonly int count;
+        double zoomLevel = 1;
+        double lastScale = -1;
+        bool initialScrollDone;
+        double PageWidth;
+        double PageHeight;
+
+        public double PageWidthValue { get { return PageWidth; } }
+        public double PageHeightValue { get { return PageHeight; } }
+        public int PageCount { get { return count; } }
+
+        public OfficeFlowViewer(FlowDocument live, FlowDocument images, double pageWidth, double pageHeight)
+        {
+            liveDoc = live;
+            paginator = ((IDocumentPaginatorSource)images).DocumentPaginator;
+            paginator.PageSize = new Size(pageWidth, pageHeight);
+            int c = 0;
+            try
+            {
+                paginator.ComputePageCount();
+                c = paginator.PageCount;
+            }
+            catch { c = 0; }
+            count = c;
+            PageWidth = pageWidth > 0 ? pageWidth : 674;
+            PageHeight = pageHeight > 0 ? pageHeight : 1028;
+            Init();
+            BuildPages();
+        }
+
+        void Init()
+        {
+            Background = Brushes.White;
+            ClipToBounds = true;
+            scroll = new ScrollViewer();
+            scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+            scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
+            scroll.Focusable = false;
+            stack = new StackPanel();
+            stack.Background = Brushes.White;
+            stack.HorizontalAlignment = HorizontalAlignment.Center;
+            scroll.Content = stack;
+            Children.Add(scroll);
+            Children.Add(new AutoHideScrollBars(scroll));
+            SizeChanged += delegate { ApplySizes(); };
+            Loaded += delegate
+            {
+                ApplySizes();
+                ApplyVisibility();
+                if (!initialScrollDone)
+                {
+                    initialScrollDone = true;
+                    // The live page viewer may bring its page into view on first layout;
+                    // force the document back to the very top once the template is ready.
+                    DispatcherTimer rt = new DispatcherTimer();
+                    rt.Interval = TimeSpan.FromMilliseconds(260);
+                    rt.Tick += delegate
+                    {
+                        rt.Stop();
+                        scroll.ScrollToVerticalOffset(0);
+                        ApplyVisibility();
+                    };
+                    rt.Start();
+                }
+            };
+            scroll.ScrollChanged += delegate { ApplyVisibility(); };
+            IsManipulationEnabled = true;
+            ManipulationDelta += OnManipulation;
+            PreviewMouseWheel += OnPreviewWheel;
+
+            liveViewer = new FlowDocumentPageViewer();
+            liveViewer.Document = liveDoc;
+            liveViewer.Background = Brushes.White;
+            liveViewer.BorderThickness = new Thickness(0);
+            liveViewer.Padding = new Thickness(0);
+            liveViewer.Focusable = true;
+            liveViewer.Cursor = Cursors.IBeam;
+            liveViewer.IsInactiveSelectionHighlightEnabled = true;
+            liveViewer.SelectionBrush = new SolidColorBrush(Color.FromArgb(0x80, 0x00, 0x78, 0xD4));
+            liveViewer.Visibility = Visibility.Collapsed;
+            liveViewer.HorizontalAlignment = HorizontalAlignment.Left;
+            liveViewer.VerticalAlignment = VerticalAlignment.Top;
+            liveViewer.Loaded += delegate { Dispatcher.BeginInvoke(new Action(delegate { CollapseViewerChrome(); }), DispatcherPriority.Loaded); };
+        }
+
+        void BuildPages()
+        {
+            for (int i = 0; i < count; i++)
+            {
+                Border page = new Border();
+                page.Background = Brushes.White;
+                page.BorderBrush = new SolidColorBrush(Color.FromRgb(0xD8, 0xD8, 0xDE));
+                page.BorderThickness = new Thickness(0, 1, 0, 1);
+                page.SnapsToDevicePixels = true;
+                Grid cell = new Grid();
+                cell.Background = Brushes.White;
+                cell.ClipToBounds = true;
+                Image img = new Image();
+                img.Stretch = Stretch.Fill;
+                cell.Children.Add(img);
+                page.Child = cell;
+                pageImages.Add(img);
+                pageCells.Add(cell);
+                stack.Children.Add(page);
+
+                if (i < count - 1)
+                {
+                    Border gap = new Border();
+                    gap.Background = new SolidColorBrush(Color.FromRgb(0xEA, 0xEA, 0xF0));
+                    gap.Height = 26;
+                    stack.Children.Add(gap);
+                }
+            }
+        }
+
+        double GapHeight { get { return count > 1 ? 26 : 0; } }
+
+        void ApplySizes()
+        {
+            if (ActualWidth <= 0) return;
+            double baseScale = ActualWidth / PageWidth;
+            double s = baseScale * zoomLevel;
+            double pageW = PageWidth * s;
+            double pageH = PageHeight * s;
+            bool scaleChanged = lastScale > 0 && Math.Abs(s - lastScale) > 1e-9;
+            double r = lastScale > 0 ? s / lastScale : 1;
+            double vw = scroll.ViewportWidth > 1 ? scroll.ViewportWidth : ActualWidth;
+            double vh = scroll.ViewportHeight > 1 ? scroll.ViewportHeight : ActualHeight;
+            double centerContentX = scroll.HorizontalOffset + vw / 2;
+            double centerContentY = scroll.VerticalOffset + vh / 2;
+            lastScale = s;
+            stack.Width = pageW;
+            foreach (Image img in pageImages)
+            {
+                img.Width = pageW;
+                img.Height = pageH;
+            }
+            foreach (UIElement child in stack.Children)
+            {
+                Border gap = child as Border;
+                if (gap != null && gap.Height == 26) gap.Width = pageW;
+            }
+            if (liveViewer != null)
+            {
+                liveViewer.Width = PageWidth;
+                liveViewer.Height = PageHeight;
+                liveViewer.LayoutTransform = new ScaleTransform(s, s);
+            }
+            if (scaleChanged && vw > 1 && vh > 1)
+            {
+                scroll.ScrollToHorizontalOffset(Math.Max(0, centerContentX * r - vw / 2));
+                scroll.ScrollToVerticalOffset(Math.Max(0, centerContentY * r - vh / 2));
+            }
+            ApplyVisibility();
+        }
+
+        void ApplyVisibility()
+        {
+            if (count == 0) return;
+            double pageH = PageHeight * (ActualWidth / PageWidth * zoomLevel) + GapHeight;
+            if (pageH <= 0) return;
+            double top = scroll.VerticalOffset;
+            double bottom = top + Math.Max(scroll.ViewportHeight, ActualHeight);
+            int first = Math.Max(0, (int)(top / pageH) - 1);
+            int last = Math.Min(count - 1, (int)(bottom / pageH) + 1);
+            for (int i = first; i <= last; i++)
+            {
+                if (pageImages[i].Source != null) continue;
+                BitmapSource bmp = GetPageBitmap(i);
+                if (bmp != null) pageImages[i].Source = bmp;
+            }
+            int live = (int)((top + Math.Max(scroll.ViewportHeight, ActualHeight) / 2.0) / pageH);
+            if (live < 0) live = 0;
+            if (live >= count) live = count - 1;
+            ShowLivePage(live);
+        }
+
+        void ShowLivePage(int page)
+        {
+            if (liveViewer == null || count == 0) return;
+            if (page < 0) page = 0;
+            if (page >= count) page = count - 1;
+            if (page == livePage && liveViewer.Parent != null)
+            {
+                GoLive(page);
+                return;
+            }
+            Grid old = liveViewer.Parent as Grid;
+            if (old != null) old.Children.Remove(liveViewer);
+            livePage = page;
+            Grid cell = pageCells[page];
+            cell.Children.Add(liveViewer);
+            liveViewer.Visibility = Visibility.Visible;
+            GoLive(page);
+        }
+
+        void GoLive(int page)
+        {
+            if (liveViewer == null) return;
+            try
+            {
+                int target = page + 1;
+                if (liveViewer.PageCount >= target)
+                {
+                    liveViewer.GoToPage(target);
+                }
+                else
+                {
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        try
+                        {
+                            if (liveViewer.PageCount >= target) liveViewer.GoToPage(target);
+                        }
+                        catch { }
+                    }), DispatcherPriority.Loaded);
+                }
+            }
+            catch { }
+        }
+
+        void CollapseViewerChrome()
+        {
+            try
+            {
+                DockPanel dp = FindDockPanel(liveViewer);
+                if (dp == null) return;
+                UIElement keeper = null;
+                foreach (UIElement child in dp.Children)
+                {
+                    if (ContainsDocumentPageView(child)) { keeper = child; break; }
+                }
+                if (keeper == null) return;
+                foreach (UIElement child in dp.Children)
+                {
+                    if (child != keeper) child.Visibility = Visibility.Collapsed;
+                }
+            }
+            catch { }
+        }
+
+        static DockPanel FindDockPanel(DependencyObject d)
+        {
+            if (d == null) return null;
+            DockPanel dp = d as DockPanel;
+            if (dp != null) return dp;
+            int n = VisualTreeHelper.GetChildrenCount(d);
+            for (int i = 0; i < n; i++)
+            {
+                DockPanel r = FindDockPanel(VisualTreeHelper.GetChild(d, i));
+                if (r != null) return r;
+            }
+            return null;
+        }
+
+        static bool ContainsDocumentPageView(DependencyObject d)
+        {
+            if (d == null) return false;
+            if (d is System.Windows.Controls.Primitives.DocumentPageView) return true;
+            int n = VisualTreeHelper.GetChildrenCount(d);
+            for (int i = 0; i < n; i++)
+            {
+                if (ContainsDocumentPageView(VisualTreeHelper.GetChild(d, i))) return true;
+            }
+            return false;
+        }
+        public void NextPage()
+        {
+            double pageH = PageHeight * (ActualWidth / PageWidth * zoomLevel) + GapHeight;
+            if (pageH <= 0) return;
+            int cur = (int)(scroll.VerticalOffset / pageH);
+            double target = (cur + 1) * pageH;
+            if (target + pageH > scroll.ExtentHeight) target = Math.Max(0, scroll.ExtentHeight - scroll.ViewportHeight);
+            scroll.ScrollToVerticalOffset(target);
+        }
+
+        public void PreviousPage()
+        {
+            double pageH = PageHeight * (ActualWidth / PageWidth * zoomLevel) + GapHeight;
+            if (pageH <= 0) return;
+            int cur = (int)((scroll.VerticalOffset + 1) / pageH);
+            double target = Math.Max(0, (cur - 1) * pageH);
+            scroll.ScrollToVerticalOffset(target);
+        }
+
+        BitmapSource GetPageBitmap(int i)
+        {
+            BitmapSource bmp;
+            if (cache.TryGetValue(i, out bmp)) return bmp;
+            try
+            {
+                DocumentPage dp = paginator.GetPage(i);
+                if (dp == null || dp.Visual == null) return null;
+                double sc = 2.0;
+                RenderTargetBitmap rtb = new RenderTargetBitmap(
+                    Math.Max(1, (int)Math.Ceiling(PageWidth * sc)),
+                    Math.Max(1, (int)Math.Ceiling(PageHeight * sc)),
+                    96 * sc, 96 * sc, PixelFormats.Pbgra32);
+                rtb.Render(dp.Visual);
+                rtb.Freeze();
+                cache[i] = rtb;
+                return rtb;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        void OnPreviewWheel(object sender, MouseWheelEventArgs e)
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                zoomLevel *= e.Delta > 0 ? 1.1 : 1.0 / 1.1;
+                if (zoomLevel < 0.5) zoomLevel = 0.5;
+                if (zoomLevel > 4.0) zoomLevel = 4.0;
+                ApplySizes();
+                e.Handled = true;
+                return;
+            }
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+            {
+                scroll.ScrollToHorizontalOffset(Math.Max(0, Math.Min(scroll.ScrollableWidth, scroll.HorizontalOffset - e.Delta * 0.6)));
+            }
+            else
+            {
+                scroll.ScrollToVerticalOffset(Math.Max(0, Math.Min(scroll.ScrollableHeight, scroll.VerticalOffset - e.Delta * 0.6)));
+            }
+            e.Handled = true;
+        }
+
+        void OnManipulation(object sender, ManipulationDeltaEventArgs e)
+        {
+            double sx = e.DeltaManipulation.Scale.X;
+            if (sx > 0 && Math.Abs(sx - 1.0) > 0.0005)
+            {
+                zoomLevel *= sx;
+                if (zoomLevel < 0.5) zoomLevel = 0.5;
+                if (zoomLevel > 4.0) zoomLevel = 4.0;
+                ApplySizes();
+            }
+            e.Handled = true;
+        }
     }
     public sealed class OfficePageViewer : Grid
     {
@@ -2938,6 +3292,7 @@ namespace QuickLook
         readonly int count;
         double zoomLevel = 1;
         double lastScale = -1;
+        bool initialScrollDone;
         double PageWidth;
         double PageHeight;
         bool dragging;
@@ -2985,7 +3340,26 @@ namespace QuickLook
             Children.Add(new AutoHideScrollBars(scroll));
 
             SizeChanged += delegate { ApplySizes(); };
-            Loaded += delegate { ApplySizes(); ApplyVisibility(); };
+            Loaded += delegate
+            {
+                ApplySizes();
+                ApplyVisibility();
+                if (!initialScrollDone)
+                {
+                    initialScrollDone = true;
+                    // The live page viewer may bring its page into view on first layout;
+                    // force the document back to the very top once the template is ready.
+                    DispatcherTimer rt = new DispatcherTimer();
+                    rt.Interval = TimeSpan.FromMilliseconds(260);
+                    rt.Tick += delegate
+                    {
+                        rt.Stop();
+                        scroll.ScrollToVerticalOffset(0);
+                        ApplyVisibility();
+                    };
+                    rt.Start();
+                }
+            };
             scroll.ScrollChanged += delegate { ApplyVisibility(); };
             IsManipulationEnabled = true;
             ManipulationDelta += OnManipulation;
