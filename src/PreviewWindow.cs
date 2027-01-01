@@ -419,6 +419,9 @@ namespace QuickLook
         Border trackBg;
         TextBlock back10Label;
         TextBlock fwd10Label;
+        Border audioArt;
+        TextBlock audioNote;
+        Brush audioArtFallback;
         TextBlock loadingText;
         Grid stage;
         Image glassBg;
@@ -628,6 +631,7 @@ namespace QuickLook
                     // visible even if WPF clamps its off-screen position. Do not load anything:
                     // this window only exists to warm XAML / layout / the first render target.
                     Opacity = 0;
+                    StartAudioPrewarm();
                     return;
                 }
                 Opacity = 0;
@@ -1412,6 +1416,68 @@ namespace QuickLook
             }
         }
 
+        static byte[] BuildSilentWav()
+        {
+            int sr = 8000;
+            int dataLen = sr; // 0.5 s, 16-bit mono silence
+            using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+            using (System.IO.BinaryWriter w = new System.IO.BinaryWriter(ms))
+            {
+                w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
+                w.Write(36 + dataLen);
+                w.Write(System.Text.Encoding.ASCII.GetBytes("WAVE"));
+                w.Write(System.Text.Encoding.ASCII.GetBytes("fmt "));
+                w.Write(16);
+                w.Write((short)1);
+                w.Write((short)1);
+                w.Write(sr);
+                w.Write(sr * 2);
+                w.Write((short)2);
+                w.Write((short)16);
+                w.Write(System.Text.Encoding.ASCII.GetBytes("data"));
+                w.Write(dataLen);
+                w.Write(new byte[dataLen]);
+                w.Flush();
+                return ms.ToArray();
+            }
+        }
+
+        void StartAudioPrewarm()
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickLook");
+                System.IO.Directory.CreateDirectory(dir);
+                string wav = System.IO.Path.Combine(dir, "prewarm-silence.wav");
+                if (!System.IO.File.Exists(wav)) System.IO.File.WriteAllBytes(wav, BuildSilentWav());
+                player.IsMuted = true;
+                player.Volume = 0;
+                player.Source = new Uri(wav);
+                player.Play();
+                Log.Write("audio prewarm: " + wav);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("audio prewarm failed: " + ex.Message);
+            }
+        }
+
+        void ResetAudioArt()
+        {
+            if (audioArt == null) return;
+            audioArt.Background = audioArtFallback;
+            if (audioNote != null) audioNote.Visibility = Visibility.Visible;
+        }
+
+        void ShowAudioCover(System.Windows.Media.Imaging.BitmapSource cover)
+        {
+            if (audioArt == null || cover == null) return;
+            ImageBrush brush = new ImageBrush(cover);
+            brush.Stretch = Stretch.UniformToFill;
+            audioArt.Background = brush;
+            if (audioNote != null) audioNote.Visibility = Visibility.Collapsed;
+        }
+
         Grid BuildAudioBox()
         {
             Grid box = new Grid();
@@ -1441,6 +1507,8 @@ namespace QuickLook
                 gb.GradientStops.Add(new GradientStop(Color.FromRgb(0xEB, 0xEB, 0xF0), 1));
             }
             art.Background = gb;
+            audioArt = art;
+            audioArtFallback = gb;
             TextBlock note = new TextBlock();
             note.Text = "\u266B";
             note.FontFamily = new FontFamily("Segoe UI Symbol");
@@ -1449,6 +1517,7 @@ namespace QuickLook
             note.HorizontalAlignment = HorizontalAlignment.Center;
             note.VerticalAlignment = VerticalAlignment.Center;
             note.Margin = new Thickness(0, 0, 0, 8);
+            audioNote = note;
             art.Child = note;
             Grid.SetColumn(art, 0);
             box.Children.Add(art);
@@ -1535,6 +1604,20 @@ namespace QuickLook
             seekStep = 15;
             UpdateSeekButtons(15);
             if (audioDurationText != null) audioDurationText.Text = "\u65F6\u95F4\uFF1A--:--";
+            ResetAudioArt();
+            string coverPath = item.Path;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                System.Windows.Media.Imaging.BitmapSource cover = ShellContext.GetCoverArt(coverPath, 512);
+                if (cover == null) return;
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (isAudio && items.Count > index && items[index].Path == coverPath)
+                    {
+                        ShowAudioCover(cover);
+                    }
+                }));
+            });
             player.Source = new Uri(item.Path);
             player.Position = TimeSpan.Zero;
             isPlaying = true;

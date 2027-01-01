@@ -60,6 +60,65 @@ namespace QuickLook
             "DirectUIHWND", "SysListView32", "DUIViewWndClassName", "UIItemsView", "ShellTabWindowClass"
         };
 
+        [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IShellItemImageFactory
+        {
+            [PreserveSig]
+            int GetImage(COVSIZE size, int flags, out IntPtr phbm);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct COVSIZE
+        {
+            public int cx;
+            public int cy;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, out IShellItemImageFactory ppv);
+
+        [DllImport("gdi32.dll")]
+        static extern bool DeleteObject(IntPtr hObject);
+
+        /// <summary>
+        /// Embedded album art via the Windows thumbnail handler (works for mp3 / flac / m4a ...).
+        /// SIIGBF_THUMBNAILONLY makes the shell fail instead of returning the generic file icon,
+        /// so a null result means "no cover art".
+        /// </summary>
+        public static System.Windows.Media.Imaging.BitmapSource GetCoverArt(string path, int size)
+        {
+            try
+            {
+                Guid iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+                IShellItemImageFactory factory;
+                int hr = SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out factory);
+                if (hr != 0 || factory == null) return null;
+                IntPtr hbmp;
+                COVSIZE sz;
+                sz.cx = size;
+                sz.cy = size;
+                hr = factory.GetImage(sz, 0x8 | 0x1, out hbmp);
+                if (hr != 0 || hbmp == IntPtr.Zero) return null;
+                try
+                {
+                    System.Windows.Media.Imaging.BitmapSource bs = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
+                        hbmp, IntPtr.Zero, System.Windows.Int32Rect.Empty,
+                        System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                    bs.Freeze();
+                    return bs;
+                }
+                finally
+                {
+                    DeleteObject(hbmp);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("cover art failed: " + ex.Message);
+                return null;
+            }
+        }
+
         public static bool IsVideoFile(string path)
         {
             return VideoExtensions.Contains(System.IO.Path.GetExtension(path));
