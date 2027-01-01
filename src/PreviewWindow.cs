@@ -441,6 +441,9 @@ namespace QuickLook
         bool usingMpv;
         bool mpvLoaded;
         int mpvStartTick;
+        int mediaNaturalW;
+        int mediaNaturalH;
+        DispatcherTimer mpvDeferTimer;
         System.Windows.Forms.Panel mpvSurfacePanel;
         System.Windows.Forms.Panel mpvLoadingPanel;
         System.Drawing.Font mpvLoadingFont;
@@ -1042,6 +1045,7 @@ namespace QuickLook
                 mpvLoadingPanel.Paint += delegate(object s, System.Windows.Forms.PaintEventArgs pe)
                 {
                     System.Drawing.Color tc = Theme.IsDark ? System.Drawing.Color.FromArgb(0x9C, 0x9C, 0xA6) : System.Drawing.Color.FromArgb(0x8E, 0x8E, 0x93);
+                    using (System.Drawing.Drawing2D.LinearGradientBrush lb = new System.Drawing.Drawing2D.LinearGradientBrush(mpvLoadingPanel.ClientRectangle, Theme.IsDark ? System.Drawing.Color.FromArgb(0x2C, 0x2C, 0x35) : System.Drawing.Color.FromArgb(0xF8, 0xF9, 0xFC), Theme.IsDark ? System.Drawing.Color.FromArgb(0x1A, 0x1A, 0x1F) : System.Drawing.Color.FromArgb(0xE7, 0xEA, 0xF0), 45f)) { pe.Graphics.FillRectangle(lb, mpvLoadingPanel.ClientRectangle); }
                     System.Windows.Forms.TextRenderer.DrawText(pe.Graphics, "\u52A0\u8F7D\u4E2D\u2026", mpvLoadingFont, mpvLoadingPanel.ClientRectangle, tc,
                         System.Windows.Forms.TextFormatFlags.HorizontalCenter | System.Windows.Forms.TextFormatFlags.VerticalCenter | System.Windows.Forms.TextFormatFlags.NoPrefix);
                 };
@@ -1485,6 +1489,7 @@ namespace QuickLook
         void LoadVideo(VideoItem item)
         {
             ApplyAudioBackdrop(false);
+            ApplyVideoOrientation(0, 0);
             footerRow.Height = new GridLength(58);
         if (footer != null) footer.Visibility = Visibility.Visible;
             officeViewer = null;
@@ -1508,9 +1513,9 @@ namespace QuickLook
             if (rotateBtn != null) rotateBtn.Visibility = Visibility.Visible;
             if (fullscreenBtn != null) fullscreenBtn.Visibility = Visibility.Visible;
             ApplyVideoLook();
-            if (LooksLikeAv1(item.Path) && MpvPlayer.IsAvailable && StartMpv(item.Path))
+            if (LooksLikeAv1(item.Path) && MpvPlayer.IsAvailable)
             {
-                Log.Write("LoadVideo via mpv: " + item.Path);
+                StartMpvDeferred(item.Path);
                 return;
             }
             player.Source = new Uri(item.Path);
@@ -1802,6 +1807,50 @@ namespace QuickLook
             convertSourcePath = null;
         }
 
+        void ApplyVideoOrientation(int w, int h)
+        {
+            mediaNaturalW = w;
+            mediaNaturalH = h;
+            RefreshPortraitButtons();
+        }
+
+        void RefreshPortraitButtons()
+        {
+            if (back10Btn == null || fwd10Btn == null) return;
+            if (isImage || isAudio || isOffice)
+            {
+                back10Btn.Visibility = Visibility.Visible;
+                fwd10Btn.Visibility = Visibility.Visible;
+                return;
+            }
+            int w = mediaNaturalW, h = mediaNaturalH;
+            double a = ((angle % 360) + 360) % 360;
+            if (a == 90 || a == 270) { int t = w; w = h; h = t; }
+            bool portrait = w > 0 && h > 0 && h > w;
+            back10Btn.Visibility = portrait ? Visibility.Collapsed : Visibility.Visible;
+            fwd10Btn.Visibility = portrait ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        Brush BuildFrostedBackdrop()
+        {
+            LinearGradientBrush b = new LinearGradientBrush();
+            b.StartPoint = new Point(0, 0);
+            b.EndPoint = new Point(1, 1);
+            if (Theme.IsDark)
+            {
+                b.GradientStops.Add(new GradientStop(Color.FromRgb(0x2C, 0x2C, 0x35), 0));
+                b.GradientStops.Add(new GradientStop(Color.FromRgb(0x22, 0x22, 0x28), 0.55));
+                b.GradientStops.Add(new GradientStop(Color.FromRgb(0x1A, 0x1A, 0x1F), 1));
+            }
+            else
+            {
+                b.GradientStops.Add(new GradientStop(Color.FromRgb(0xF8, 0xF9, 0xFC), 0));
+                b.GradientStops.Add(new GradientStop(Color.FromRgb(0xEF, 0xF1, 0xF6), 0.55));
+                b.GradientStops.Add(new GradientStop(Color.FromRgb(0xE7, 0xEA, 0xF0), 1));
+            }
+            return b;
+        }
+
         void ApplyAudioBackdrop(bool audioMode)
         {
             try
@@ -1809,7 +1858,7 @@ namespace QuickLook
                 if (glassBg != null) glassBg.Visibility = audioMode ? Visibility.Collapsed : Visibility.Visible;
                 if (glassVeil != null)
                 {
-                    glassVeil.Background = new SolidColorBrush(Theme.IsDark ? Color.FromArgb(0xC2, 0x17, 0x17, 0x19) : Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF));
+                    glassVeil.Background = audioMode ? BuildFrostedBackdrop() : new SolidColorBrush(Theme.IsDark ? Color.FromArgb(0xC2, 0x17, 0x17, 0x19) : Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF));
                 }
             }
             catch { }
@@ -1859,6 +1908,45 @@ namespace QuickLook
             }
         }
 
+        void StartMpvDeferred(string path)
+        {
+            if (loadingText != null) loadingText.Visibility = Visibility.Visible;
+            if (videoBox != null) videoBox.Visibility = Visibility.Collapsed;
+            if (audioBox != null) audioBox.Visibility = Visibility.Collapsed;
+            errorPanel.Visibility = Visibility.Collapsed;
+            isPlaying = true;
+            UpdatePlayGlyph();
+            if (mpvDeferTimer != null)
+            {
+                mpvDeferTimer.Stop();
+                mpvDeferTimer = null;
+            }
+            DispatcherTimer t = new DispatcherTimer(DispatcherPriority.Normal);
+            t.Interval = TimeSpan.FromMilliseconds(360);
+            t.Tick += delegate
+            {
+                t.Stop();
+                if (mpvDeferTimer == t) mpvDeferTimer = null;
+                if (closing || isImage || isAudio || isOffice) return;
+                if (items.Count <= index || items[index].Path != path) return;
+                if (!StartMpv(path))
+                {
+                    try
+                    {
+                        player.Source = new Uri(path);
+                        player.Position = TimeSpan.Zero;
+                        isPlaying = true;
+                        UpdatePlayGlyph();
+                        player.Play();
+                        StartOpenWatchdog();
+                    }
+                    catch { }
+                }
+            };
+            mpvDeferTimer = t;
+            t.Start();
+        }
+
         bool TryMpvFallback()
         {
             if (isAudio || triedMpv || items.Count <= index) return false;
@@ -1900,6 +1988,11 @@ namespace QuickLook
 
         void StopMpv()
         {
+            if (mpvDeferTimer != null)
+            {
+                mpvDeferTimer.Stop();
+                mpvDeferTimer = null;
+            }
             if (mpvPlayer != null)
             {
                 try { mpvPlayer.Dispose(); } catch { }
@@ -1926,6 +2019,7 @@ namespace QuickLook
             UpdatePlayGlyph();
             int w, h;
             mpvPlayer.GetVideoSize(out w, out h);
+            ApplyVideoOrientation(w, h);
             Log.Write("mpv opened: " + w + "x" + h);
             if (w > 0 && h > 0) AdjustWindowSize(w, h);
             UpdateHeader();
@@ -2065,6 +2159,8 @@ namespace QuickLook
             if (trimBtn != null) trimBtn.Visibility = Visibility.Collapsed;
             if (rotateBtn != null) rotateBtn.Visibility = Visibility.Collapsed;
             if (playBtn != null) playBtn.Visibility = Visibility.Visible;
+            if (back10Btn != null) back10Btn.Visibility = Visibility.Visible;
+            if (fwd10Btn != null) fwd10Btn.Visibility = Visibility.Visible;
             if (muteBtn != null) muteBtn.Visibility = Visibility.Visible;
             if (fullscreenBtn != null) fullscreenBtn.Visibility = Visibility.Collapsed;
             SetOfficeChrome(false);
@@ -2590,6 +2686,7 @@ namespace QuickLook
             if (openWatchdog != null) openWatchdog.Stop();
             Log.Write("MediaOpened: " + (items.Count > index ? items[index].Name : "?") + " " + player.NaturalVideoWidth + "x" + player.NaturalVideoHeight);
             errorPanel.Visibility = Visibility.Collapsed;
+            ApplyVideoOrientation(player.NaturalVideoWidth, player.NaturalVideoHeight);
             if (isAudio)
             {
                 if (audioBox != null) audioBox.Visibility = Visibility.Visible;
@@ -2863,6 +2960,7 @@ namespace QuickLook
             angle = degrees % 360;
             if (angle < 0) angle += 360;
             ApplyRotation();
+            RefreshPortraitButtons();
         }
 
         void ApplyRotation()
