@@ -90,7 +90,7 @@ namespace QuickLook
             }
         }
 
-        static double GetDuration(string path)
+        public static double GetDuration(string path)
         {
             try
             {

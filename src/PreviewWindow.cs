@@ -422,6 +422,18 @@ namespace QuickLook
         Border audioArt;
         TextBlock audioNote;
         Brush audioArtFallback;
+        Grid convertPanel;
+        TextBlock convertText;
+        ProgressBar convertBar;
+        Process convertProcess;
+        string convertTempPath;
+        string convertFinalPath;
+        string convertSourcePath;
+        double convertTotal;
+        int convertGeneration;
+        bool converting;
+        bool triedConverted;
+        bool convertFailed;
         TextBlock loadingText;
         Grid stage;
         Image glassBg;
@@ -956,6 +968,29 @@ namespace QuickLook
                 stage.Children.Add(imageScrollBars);
                 audioBox = BuildAudioBox();
                 stage.Children.Add(audioBox);
+                Grid cp = new Grid();
+                cp.Visibility = Visibility.Collapsed;
+                cp.IsHitTestVisible = false;
+                StackPanel csp = new StackPanel();
+                csp.HorizontalAlignment = HorizontalAlignment.Center;
+                csp.VerticalAlignment = VerticalAlignment.Center;
+                convertText = new TextBlock();
+                convertText.Text = "正在转换视频预览…";
+                convertText.FontSize = 14;
+                convertText.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0xD8, 0xD8, 0xDE) : Color.FromRgb(0x55, 0x55, 0x5C));
+                convertText.HorizontalAlignment = HorizontalAlignment.Center;
+                convertText.FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
+                convertBar = new ProgressBar();
+                convertBar.Width = 280;
+                convertBar.Height = 6;
+                convertBar.Margin = new Thickness(0, 14, 0, 0);
+                convertBar.Minimum = 0;
+                convertBar.Maximum = 100;
+                csp.Children.Add(convertText);
+                csp.Children.Add(convertBar);
+                cp.Children.Add(csp);
+                stage.Children.Add(cp);
+                convertPanel = cp;
                 stage.SizeChanged += delegate { if (isImage) ClampImagePan(); };
             }
             PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
@@ -1039,6 +1074,7 @@ namespace QuickLook
 
             Closed += delegate
             {
+                CancelConvert();
                 if (timer != null) timer.Stop();
                 if (openWatchdog != null) openWatchdog.Stop();
                 try { player.Close(); } catch { }
@@ -1343,12 +1379,15 @@ namespace QuickLook
 
         void LoadItem(int i)
         {
+            CancelConvert();
             if (imageScrollBars != null) imageScrollBars.HideNow();
             index = i;
             VideoItem item = items[index];
             isImage = AppInfo.IsImage(item.Path);
             isOffice = AppInfo.IsOffice(item.Path);
             isAudio = AppInfo.IsAudio(item.Path);
+            triedConverted = false;
+            convertFailed = false;
             if (isImage && gridItems == null && items.Count == 1)
             {
                 SetupImageGrid();
@@ -1404,14 +1443,26 @@ namespace QuickLook
             if (rotateBtn != null) rotateBtn.Visibility = Visibility.Visible;
             if (fullscreenBtn != null) fullscreenBtn.Visibility = Visibility.Visible;
             ApplyVideoLook();
-            player.Source = new Uri(item.Path);
+            string videoSource = item.Path;
+            try
+            {
+                string cachedConv = GetConvertCachePath(item.Path);
+                if (cachedConv != null && File.Exists(cachedConv) && new FileInfo(cachedConv).Length > 4096)
+                {
+                    videoSource = cachedConv;
+                    triedConverted = true;
+                    Log.Write("using cached conversion: " + cachedConv);
+                }
+            }
+            catch { }
+            player.Source = new Uri(videoSource);
             player.Position = TimeSpan.Zero;
             isPlaying = true;
             UpdatePlayGlyph();
             if (IsLoaded)
             {
                 player.Play();
-                Log.Write("LoadVideo play: " + item.Path);
+                Log.Write("LoadVideo play: " + videoSource);
                 StartOpenWatchdog();
             }
         }
@@ -1476,6 +1527,221 @@ namespace QuickLook
             brush.Stretch = Stretch.UniformToFill;
             audioArt.Background = brush;
             if (audioNote != null) audioNote.Visibility = Visibility.Collapsed;
+        }
+
+        static string ConvertCacheDir()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickLook", "cache");
+        }
+
+        string GetConvertCachePath(string source)
+        {
+            try
+            {
+                FileInfo fi = new FileInfo(source);
+                string key = source.ToLowerInvariant() + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks + "|v2";
+                using (System.Security.Cryptography.SHA1 sha = System.Security.Cryptography.SHA1.Create())
+                {
+                    byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(key));
+                    return Path.Combine(ConvertCacheDir(), "conv_" + BitConverter.ToString(h).Replace("-", "").Substring(0, 16) + ".mp4");
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        static void PruneConvertCache(string dir)
+        {
+            try
+            {
+                foreach (string f in Directory.GetFiles(dir, "conv_*.mp4"))
+                {
+                    FileInfo fi = new FileInfo(f);
+                    if ((DateTime.UtcNow - fi.LastWriteTimeUtc).TotalDays > 30)
+                    {
+                        try { fi.Delete(); } catch { }
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        bool TryConvertFallback()
+        {
+            if (isAudio || triedConverted) return false;
+            string ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "ffmpeg.exe");
+            if (!File.Exists(ffmpeg)) return false;
+            if (items.Count <= index) return false;
+            string src = items[index].Path;
+            string cache = GetConvertCachePath(src);
+            if (cache == null) return false;
+            try
+            {
+                if (File.Exists(cache) && new FileInfo(cache).Length > 4096)
+                {
+                    StartConvertedPlayback(cache);
+                    return true;
+                }
+                if (converting) return true;
+                StartConvert(src, ffmpeg, cache);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                converting = false;
+                convertFailed = true;
+                Log.Write("convert fallback failed: " + ex.Message);
+                return false;
+            }
+        }
+
+        void StartConvertedPlayback(string cachePath)
+        {
+            triedConverted = true;
+            errorPanel.Visibility = Visibility.Collapsed;
+            if (convertPanel != null) convertPanel.Visibility = Visibility.Collapsed;
+            loadingText.Visibility = Visibility.Visible;
+            try { player.Stop(); } catch { }
+            player.Source = new Uri(cachePath);
+            player.Position = TimeSpan.Zero;
+            isPlaying = true;
+            mediaOpened = false;
+            openRetries = 0;
+            UpdatePlayGlyph();
+            player.Play();
+            StartOpenWatchdog();
+            Log.Write("converted playback: " + cachePath);
+        }
+
+        void StartConvert(string source, string ffmpeg, string cachePath)
+        {
+            string dir = ConvertCacheDir();
+            Directory.CreateDirectory(dir);
+            string temp = cachePath + ".part";
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            PruneConvertCache(dir);
+            convertTotal = Filmstrip.GetDuration(source);
+            convertPanel.Visibility = Visibility.Visible;
+            errorPanel.Visibility = Visibility.Collapsed;
+            loadingText.Visibility = Visibility.Collapsed;
+            videoBox.Visibility = Visibility.Collapsed;
+            convertBar.IsIndeterminate = convertTotal <= 0.5;
+            convertBar.Value = 0;
+            convertText.Text = "\u6B63\u5728\u8F6C\u6362\u89C6\u9891\u9884\u89C8\u2026";
+            convertTempPath = temp;
+            convertFinalPath = cachePath;
+            convertSourcePath = source;
+            converting = true;
+            convertFailed = false;
+            int gen = ++convertGeneration;
+            string args = "-hide_banner -loglevel error -nostdin -y -progress pipe:1 -i \"" + source +
+                "\" -vf \"scale=-2:720\" -c:v libx264 -preset ultrafast -crf 28 -c:a aac -b:a 128k -f mp4 -movflags +faststart \"" + temp + "\"";
+            ProcessStartInfo psi = new ProcessStartInfo(ffmpeg, args);
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            Process p = new Process();
+            p.StartInfo = psi;
+            p.EnableRaisingEvents = true;
+            p.OutputDataReceived += delegate(object s, DataReceivedEventArgs a)
+            {
+                if (a.Data == null) return;
+                string line = a.Data.Trim();
+                if (!line.StartsWith("out_time_ms=") && !line.StartsWith("out_time_us=")) return;
+                long us;
+                if (!long.TryParse(line.Substring(line.IndexOf('=') + 1), out us) || us <= 0) return;
+                double sec = us / 1000000.0;
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (gen != convertGeneration || convertTotal <= 0.5) return;
+                    double pct = Math.Max(0, Math.Min(99, sec / convertTotal * 100));
+                    convertBar.IsIndeterminate = false;
+                    convertBar.Value = pct;
+                    convertText.Text = "\u6B63\u5728\u8F6C\u6362\u89C6\u9891\u9884\u89C8\u2026 " + (int)pct + "%";
+                }));
+            };
+            p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs a)
+            {
+                if (a.Data != null) Log.Write("convert: " + a.Data);
+            };
+            p.Exited += delegate
+            {
+                int code = -1;
+                try { code = p.ExitCode; } catch { }
+                Dispatcher.BeginInvoke(new Action(delegate { OnConvertExited(gen, code, temp, cachePath, source); }));
+            };
+            convertProcess = p;
+            p.Start();
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            Log.Write("convert start (" + Math.Round(convertTotal) + "s): " + source);
+        }
+
+        void OnConvertExited(int gen, int code, string temp, string cachePath, string source)
+        {
+            if (gen != convertGeneration) return;
+            converting = false;
+            convertProcess = null;
+            bool ok = false;
+            try
+            {
+                if (code == 0 && File.Exists(temp) && new FileInfo(temp).Length > 4096)
+                {
+                    if (File.Exists(cachePath)) File.Delete(cachePath);
+                    File.Move(temp, cachePath);
+                    ok = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("convert finalize failed: " + ex.Message);
+            }
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            if (convertPanel != null) convertPanel.Visibility = Visibility.Collapsed;
+            if (ok)
+            {
+                Log.Write("convert done: " + cachePath);
+                if (!closing && !isAudio && items.Count > index && items[index].Path == source)
+                {
+                    StartConvertedPlayback(cachePath);
+                }
+            }
+            else
+            {
+                convertFailed = true;
+                Log.Write("convert failed (exit " + code + ") for " + source);
+                errorPanel.Visibility = Visibility.Visible;
+                errorDetail.Text = (items.Count > index ? items[index].Name : "") + "\n\n\u89C6\u9891\u7F16\u7801\u4E0D\u53D7\u652F\u6301\uFF08\u5982 AV1\uFF09\uFF0C\u81EA\u52A8\u8F6C\u7801\u9884\u89C8\u5931\u8D25\u3002\u8BF7\u7528\u9ED8\u8BA4\u5E94\u7528\u6253\u5F00\u3002";
+                isPlaying = false;
+                UpdatePlayGlyph();
+                UpdateHeader();
+            }
+        }
+
+        void CancelConvert()
+        {
+            convertGeneration++;
+            converting = false;
+            Process p = convertProcess;
+            convertProcess = null;
+            if (p != null)
+            {
+                try { if (!p.HasExited) p.Kill(); } catch { }
+                try { p.Dispose(); } catch { }
+            }
+            if (convertPanel != null) convertPanel.Visibility = Visibility.Collapsed;
+            string tmp = convertTempPath;
+            convertTempPath = null;
+            if (!string.IsNullOrEmpty(tmp))
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            }
+            convertSourcePath = null;
         }
 
         Grid BuildAudioBox()
@@ -2142,20 +2408,33 @@ namespace QuickLook
             Log.Write("MediaFailed for " + (items.Count > index ? items[index].Path : "?") + " : " + (e.ErrorException == null ? "?" : e.ErrorException.Message));
             videoBox.Visibility = Visibility.Collapsed;
             if (isAudio && audioBox != null) audioBox.Visibility = Visibility.Collapsed;
-            errorPanel.Visibility = Visibility.Visible;
             string name = items.Count > index ? items[index].Name : "";
+            if (!isAudio && TryConvertFallback())
+            {
+                return;
+            }
+            errorPanel.Visibility = Visibility.Visible;
             if (isAudio)
             {
                 errorDetail.Text = name + "\n\n\u65E0\u6CD5\u64AD\u653E\u8FD9\u4E2A\u97F3\u9891\u3002\u7CFB\u7EDF\u53EF\u80FD\u7F3A\u5C11\u5BF9\u5E94\u89E3\u7801\u5668\uFF08\u5982 FLAC / OGG \u53EF\u80FD\u9700\u8981\u5B89\u88C5\u6269\u5C55\uFF09\uFF0C\u6216\u6587\u4EF6\u5DF2\u635F\u574F\u3002";
             }
+            else if (convertFailed)
+            {
+                errorDetail.Text = name + "\n\n\u89C6\u9891\u7F16\u7801\u4E0D\u53D7\u652F\u6301\uFF08\u5982 AV1\uFF09\uFF0C\u81EA\u52A8\u8F6C\u7801\u9884\u89C8\u4E5F\u5931\u8D25\u4E86\u3002\u8BF7\u7528\u9ED8\u8BA4\u5E94\u7528\u6253\u5F00\u3002";
+            }
+            else if (triedConverted)
+            {
+                errorDetail.Text = name + "\n\n\u8F6C\u7801\u540E\u7684\u9884\u89C8\u4ECD\u65E0\u6CD5\u64AD\u653E\uFF0C\u8BF7\u7528\u9ED8\u8BA4\u5E94\u7528\u6253\u5F00\u3002";
+            }
             else
             {
-                errorDetail.Text = name + "\n\n\u7CFB\u7EDF\u7F3A\u5C11\u80FD\u89E3\u7801\u8FD9\u4E2A\u89C6\u9891\u7684\u7EC4\u4EF6\u3002\u88C5\u4E00\u4E2A HEVC \u89C6\u9891\u6269\u5C55\uFF08Microsoft Store \u641C HEVC\uFF09\u6216 AV1 \u6269\u5C55\u540E\u91CD\u8BD5\uFF1B\u7528 H.264 \u7F16\u7801\u7684 MP4 \u4E00\u822C\u53EF\u4EE5\u76F4\u63A5\u64AD\u653E\u3002";
+                errorDetail.Text = name + "\n\n\u7CFB\u7EDF\u7F3A\u5C11\u80FD\u89E3\u7801\u8FD9\u4E2A\u89C6\u9891\u7684\u7EC4\u4EF6\uFF08\u5982 HEVC / AV1\uFF09\u3002\u53EF\u5C1D\u8BD5\u5B89\u88C5\u5BF9\u5E94\u7684\u89C6\u9891\u6269\u5C55\uFF1B\u5982\u679C\u672C\u673A\u5DF2\u80FD\u7528\u5176\u4ED6\u64AD\u653E\u5668\u6253\u5F00\uFF0C\u8BF7\u7528\u53F3\u4E0A\u89D2\u300C\u7528\u9ED8\u8BA4\u5E94\u7528\u6253\u5F00\u300D\u3002";
             }
             isPlaying = false;
             UpdatePlayGlyph();
             UpdateHeader();
         }
+
         void OnMediaEnded(object sender, RoutedEventArgs e)
         {
             Log.Write("MediaEnded at pos=" + player.Position + " durationKnown=" + player.NaturalDuration.HasTimeSpan);

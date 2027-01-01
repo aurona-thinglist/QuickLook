@@ -13,6 +13,7 @@ Windows 文件快览工具：在资源管理器或桌面上选中文件，按空
   - 音频：mp3 / wav / m4a / aac / flac / wma / ogg / opus 等（取决于系统解码器）
   - 图片：jpg / png / gif / bmp / tif / webp / RAW（DNG / CR3 / CR2 / NEF / ARW / ORF / RW2 / RAF 等）
   - Office：.docx / .xlsx / .pptx（内置解析，无需 Office）、.pdf、.doc / .xls / .ppt（需本机安装 Microsoft Office，直接调用 Office 预览组件）
+  - AV1 等内置播放器不支持的视频编码：自动用自带 ffmpeg 转成 720p H.264 预览（首次约 10 秒，缓存后秒开）；转换失败时提示用默认应用打开
 - 预览窗口：
   - 左上角 × 关闭；右上角全屏、裁剪（视频）、旋转、用默认应用打开
   - 视频：底部快退 10 秒 / 播放 / 快进 10 秒、进度条、音量
