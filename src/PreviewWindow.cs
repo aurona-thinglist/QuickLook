@@ -443,12 +443,6 @@ namespace QuickLook
         int mpvStartTick;
         int mediaNaturalW;
         int mediaNaturalH;
-        DispatcherTimer mpvDeferTimer;
-        System.Windows.Forms.Panel mpvSurfacePanel;
-        System.Windows.Forms.Panel mpvLoadingPanel;
-        System.Drawing.Font mpvLoadingFont;
-        System.Drawing.Text.PrivateFontCollection mpvFontCollection;
-        System.Drawing.Image mpvGlassImage;
         TextBlock loadingText;
         Grid stage;
         Image glassBg;
@@ -875,26 +869,6 @@ namespace QuickLook
             return (UIElement)root;
         }
 
-        static System.Drawing.Image BitmapSourceToGdi(BitmapSource src)
-        {
-            if (src == null) return null;
-            try
-            {
-                PngBitmapEncoder enc = new PngBitmapEncoder();
-                enc.Frames.Add(BitmapFrame.Create(src));
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    enc.Save(ms);
-                    ms.Position = 0;
-                    using (System.Drawing.Image tmp = System.Drawing.Image.FromStream(ms))
-                    {
-                        return new System.Drawing.Bitmap(tmp);
-                    }
-                }
-            }
-            catch { return null; }
-        }
-
         void WireEvents()
         {
             header.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
@@ -1038,52 +1012,6 @@ namespace QuickLook
                 mpvPanel = new System.Windows.Forms.Panel();
                 mpvPanel.BackColor = System.Drawing.Color.Black;
                 mpvPanel.Dock = System.Windows.Forms.DockStyle.Fill;
-                mpvSurfacePanel = new System.Windows.Forms.Panel();
-                mpvSurfacePanel.BackColor = System.Drawing.Color.Black;
-                mpvSurfacePanel.Dock = System.Windows.Forms.DockStyle.Fill;
-                mpvLoadingPanel = new System.Windows.Forms.Panel();
-                mpvLoadingPanel.BackColor = Theme.IsDark ? System.Drawing.Color.FromArgb(0x1D, 0x1D, 0x20) : System.Drawing.Color.FromArgb(0xF9, 0xF9, 0xFB);
-                mpvLoadingPanel.Dock = System.Windows.Forms.DockStyle.Fill;
-                mpvLoadingPanel.Visible = false;
-                mpvLoadingPanel.SizeChanged += delegate { mpvLoadingPanel.Invalidate(); };
-                mpvFontCollection = new System.Drawing.Text.PrivateFontCollection();
-                System.Drawing.Font mltFont = null;
-                try
-                {
-                    string fp = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fonts", "pingfang.ttf");
-                    if (File.Exists(fp))
-                    {
-                        mpvFontCollection.AddFontFile(fp);
-                        if (mpvFontCollection.Families.Length > 0)
-                        {
-                            mltFont = new System.Drawing.Font(mpvFontCollection.Families[0], 9.75f, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point);
-                        }
-                    }
-                }
-                catch { }
-                if (mltFont == null) mltFont = new System.Drawing.Font("Microsoft YaHei UI", 9.75f);
-                mpvLoadingFont = mltFont;
-                mpvGlassImage = BitmapSourceToGdi(glassBg != null ? glassBg.Source as BitmapSource : null);
-                mpvLoadingPanel.Paint += delegate(object s, System.Windows.Forms.PaintEventArgs pe)
-                {
-                    System.Drawing.Color tc = Theme.IsDark ? System.Drawing.Color.FromArgb(0x9C, 0x9C, 0xA6) : System.Drawing.Color.FromArgb(0x8E, 0x8E, 0x93);
-                    if (mpvGlassImage != null)
-                    {
-                        pe.Graphics.DrawImage(mpvGlassImage, mpvLoadingPanel.ClientRectangle);
-                    }
-                    else
-                    {
-                        pe.Graphics.Clear(Theme.IsDark ? System.Drawing.Color.FromArgb(0x1B, 0x1B, 0x1E) : System.Drawing.Color.FromArgb(0xF5, 0xF5, 0xF7));
-                    }
-                    using (System.Drawing.SolidBrush veil = new System.Drawing.SolidBrush(Theme.IsDark ? System.Drawing.Color.FromArgb(0xC2, 0x17, 0x17, 0x19) : System.Drawing.Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF)))
-                    {
-                        pe.Graphics.FillRectangle(veil, mpvLoadingPanel.ClientRectangle);
-                    }
-                    System.Windows.Forms.TextRenderer.DrawText(pe.Graphics, "\u52A0\u8F7D\u4E2D\u2026", mpvLoadingFont, mpvLoadingPanel.ClientRectangle, tc,
-                        System.Windows.Forms.TextFormatFlags.HorizontalCenter | System.Windows.Forms.TextFormatFlags.VerticalCenter | System.Windows.Forms.TextFormatFlags.NoPrefix);
-                };
-                mpvPanel.Controls.Add(mpvSurfacePanel);
-                mpvPanel.Controls.Add(mpvLoadingPanel);
                 mpvHost = new System.Windows.Forms.Integration.WindowsFormsHost();
                 mpvHost.Child = mpvPanel;
                 mpvHost.Focusable = false;
@@ -1548,8 +1476,7 @@ namespace QuickLook
             ApplyVideoLook();
             if (LooksLikeAv1(item.Path) && MpvPlayer.IsAvailable)
             {
-                StartMpvDeferred(item.Path);
-                return;
+                if (StartMpv(item.Path)) return;
             }
             player.Source = new Uri(item.Path);
             player.Position = TimeSpan.Zero;
@@ -1897,24 +1824,6 @@ namespace QuickLook
             catch { }
         }
 
-        void ShowMpvLoading()
-        {
-            if (mpvLoadingPanel == null) return;
-            try
-            {
-                mpvLoadingPanel.BringToFront();
-                mpvLoadingPanel.Visible = true;
-                mpvLoadingPanel.Invalidate();
-            }
-            catch { }
-        }
-
-        void HideMpvLoading()
-        {
-            if (mpvLoadingPanel == null) return;
-            try { mpvLoadingPanel.Visible = false; } catch { }
-        }
-
         static bool LooksLikeAv1(string path)
         {
             try
@@ -1941,45 +1850,6 @@ namespace QuickLook
             }
         }
 
-        void StartMpvDeferred(string path)
-        {
-            if (loadingText != null) loadingText.Visibility = Visibility.Visible;
-            if (videoBox != null) videoBox.Visibility = Visibility.Collapsed;
-            if (audioBox != null) audioBox.Visibility = Visibility.Collapsed;
-            errorPanel.Visibility = Visibility.Collapsed;
-            isPlaying = true;
-            UpdatePlayGlyph();
-            if (mpvDeferTimer != null)
-            {
-                mpvDeferTimer.Stop();
-                mpvDeferTimer = null;
-            }
-            DispatcherTimer t = new DispatcherTimer(DispatcherPriority.Normal);
-            t.Interval = TimeSpan.FromMilliseconds(360);
-            t.Tick += delegate
-            {
-                t.Stop();
-                if (mpvDeferTimer == t) mpvDeferTimer = null;
-                if (closing || isImage || isAudio || isOffice) return;
-                if (items.Count <= index || items[index].Path != path) return;
-                if (!StartMpv(path))
-                {
-                    try
-                    {
-                        player.Source = new Uri(path);
-                        player.Position = TimeSpan.Zero;
-                        isPlaying = true;
-                        UpdatePlayGlyph();
-                        player.Play();
-                        StartOpenWatchdog();
-                    }
-                    catch { }
-                }
-            };
-            mpvDeferTimer = t;
-            t.Start();
-        }
-
         bool TryMpvFallback()
         {
             if (isAudio || triedMpv || items.Count <= index) return false;
@@ -1993,10 +1863,9 @@ namespace QuickLook
             triedMpv = true;
             try
             {
-                mpvHost.Visibility = Visibility.Visible;
+                mpvHost.Visibility = Visibility.Collapsed;
                 mpvHost.UpdateLayout();
-                ShowMpvLoading();
-                IntPtr hwnd = mpvSurfacePanel.Handle;
+                IntPtr hwnd = mpvPanel.Handle;
                 mpvPlayer = new MpvPlayer(hwnd, path);
                 usingMpv = true;
                 mpvLoaded = false;
@@ -2007,7 +1876,7 @@ namespace QuickLook
                 if (convertPanel != null) convertPanel.Visibility = Visibility.Collapsed;
                 if (trimBtn != null) trimBtn.Visibility = Visibility.Collapsed;
                 if (rotateBtn != null) rotateBtn.Visibility = Visibility.Collapsed;
-                if (loadingText != null) loadingText.Visibility = Visibility.Collapsed;
+                if (loadingText != null) loadingText.Visibility = Visibility.Visible;
                 Log.Write("mpv start: " + path);
                 return true;
             }
@@ -2021,11 +1890,6 @@ namespace QuickLook
 
         void StopMpv()
         {
-            if (mpvDeferTimer != null)
-            {
-                mpvDeferTimer.Stop();
-                mpvDeferTimer = null;
-            }
             if (mpvPlayer != null)
             {
                 try { mpvPlayer.Dispose(); } catch { }
@@ -2034,12 +1898,10 @@ namespace QuickLook
             usingMpv = false;
             mpvLoaded = false;
             if (mpvHost != null) mpvHost.Visibility = Visibility.Collapsed;
-            HideMpvLoading();
         }
 
         void OnMpvLoaded()
         {
-            HideMpvLoading();
             mediaOpened = true;
             loadingText.Visibility = Visibility.Collapsed;
             errorPanel.Visibility = Visibility.Collapsed;
