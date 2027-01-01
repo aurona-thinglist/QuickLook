@@ -2291,10 +2291,21 @@ namespace QuickLook
                 fd.Background = Brushes.White;
                 AddFlowBlocks(fd.Blocks, body, ctx, mR);
 
-                DocumentPaginator pag = ((IDocumentPaginatorSource)fd).DocumentPaginator;
-                pag.PageSize = new Size(pageW, pageH);
-                pag.ComputePageCount();
-                return new OfficePageViewer(pag, pageW, pageH);
+                OfficeFlowViewer flow = new OfficeFlowViewer();
+                flow.PageWidthValue = pageW;
+                flow.PageHeightValue = pageH;
+                flow.Document = fd;
+                flow.IsToolBarVisible = false;
+                flow.IsSelectionEnabled = true;
+                flow.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+                flow.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                flow.BorderThickness = new Thickness(0);
+                flow.Padding = new Thickness(0);
+                flow.Background = Brushes.White;
+                flow.Width = pageW;
+                flow.Cursor = Cursors.IBeam;
+                flow.Focusable = true;
+                return flow;
             }
         }
 
@@ -2911,6 +2922,11 @@ namespace QuickLook
     /// Continuous, page-stacked viewer for Word and PDF: pages scroll vertically with a visible
     /// divider between them, right scrollbar hidden, mouse wheel scrolls smoothly, pinch zooms.
     /// </summary>
+    public sealed class OfficeFlowViewer : FlowDocumentScrollViewer
+    {
+        public double PageWidthValue { get; set; }
+        public double PageHeightValue { get; set; }
+    }
     public sealed class OfficePageViewer : Grid
     {
         ScrollViewer scroll;

@@ -650,7 +650,7 @@ namespace QuickLook
             if (glass != null) glassBg.Source = glass;
 
             WireEvents();
-            if (initialIsText)
+            if (initialIsText || initialIsImage || initialIsOffice)
             {
                 footerRow.Height = new GridLength(0);
                 if (footer != null) footer.Visibility = Visibility.Collapsed;
@@ -1319,6 +1319,22 @@ namespace QuickLook
 
         void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (isOffice && officeScroll != null && officeScroll.Content is OfficeFlowViewer)
+            {
+                double page = Math.Max(60, officeScroll.ViewportHeight * 0.85);
+                if (e.Key == Key.PageDown || e.Key == Key.Down)
+                {
+                    e.Handled = true;
+                    officeScroll.ScrollToVerticalOffset(Math.Min(officeScroll.ScrollableHeight, officeScroll.VerticalOffset + page));
+                    return;
+                }
+                if (e.Key == Key.PageUp || e.Key == Key.Up)
+                {
+                    e.Handled = true;
+                    officeScroll.ScrollToVerticalOffset(Math.Max(0, officeScroll.VerticalOffset - page));
+                    return;
+                }
+            }
             if (isOffice && officeViewer != null)
             {
                 try
@@ -2369,7 +2385,9 @@ namespace QuickLook
                 }
                 // Office documents render on a white page (Word/Excel/PowerPoint layout),
                 // always with dark ink for readability.
+                int tOffice = Environment.TickCount;
                 officeScroll.Content = OfficePreview.Build(item.Path, false);
+                Log.Write("office build: " + item.Name + " " + (Environment.TickCount - tOffice) + "ms");
             }
             catch (Exception ex)
             {
@@ -2378,6 +2396,18 @@ namespace QuickLook
             }
 
             officeViewer = officeScroll.Content as OfficePageViewer;
+            OfficeFlowViewer flowViewer = officeScroll.Content as OfficeFlowViewer;
+            if (flowViewer != null)
+            {
+                flowViewer.PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
+                {
+                    double target = officeScroll.VerticalOffset - e.Delta * 0.6;
+                    if (target < 0) target = 0;
+                    if (target > officeScroll.ScrollableHeight) target = officeScroll.ScrollableHeight;
+                    officeScroll.ScrollToVerticalOffset(target);
+                    e.Handled = true;
+                };
+            }
             if (officeViewer != null)
             {
                 officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
@@ -2402,6 +2432,14 @@ namespace QuickLook
                 double winH = Math.Min(wa3.Height * 0.92, 1200);
                 double aspect = officeViewer.PageWidthValue / officeViewer.PageHeightValue;
                 double winW = Math.Min(wa3.Width * 0.86, (winH - 58) * aspect);
+                ApplyTargetSize(Math.Max(320, winW), Math.Max(240, winH));
+            }
+            else if (flowViewer != null)
+            {
+                Rect wa5 = SystemParameters.WorkArea;
+                double winH = Math.Min(wa5.Height * 0.92, 1200);
+                double aspect = flowViewer.PageWidthValue / Math.Max(1, flowViewer.PageHeightValue);
+                double winW = Math.Min(wa5.Width * 0.86, (winH - 58) * aspect);
                 ApplyTargetSize(Math.Max(320, winW), Math.Max(240, winH));
             }
             else if (officeScroll.Content is LegacyPreviewHost)
