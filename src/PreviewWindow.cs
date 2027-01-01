@@ -912,21 +912,21 @@ namespace QuickLook
                 imageScrollBars.ThumbDragged += delegate(bool vertical, double ratio)
                 {
                     if (stage == null || pic == null || imagePanTransform == null) return;
-                    double sw = stage.ActualWidth, sh = stage.ActualHeight;
-                    if (sw <= 1 || sh <= 1 || pic.ActualWidth <= 0 || pic.ActualHeight <= 0) return;
-                    if (vertical)
-                    {
-                        double maxPanY = Math.Max(0, (pic.ActualHeight * imageZoom - sh) / 2);
-                        imagePanTransform.Y = maxPanY - 2 * maxPanY * ratio;
-                    }
-                    else
-                    {
-                        double maxPanX = Math.Max(0, (pic.ActualWidth * imageZoom - sw) / 2);
-                        imagePanTransform.X = maxPanX - 2 * maxPanX * ratio;
-                    }
+                    double s, msx, msy, mpx, mpy;
+                    GetImageGeometry(out s, out msx, out msy, out mpx, out mpy);
+                    double sx, sy;
+                    ImagePanToScreen(out sx, out sy);
+                    if (vertical) sy = msy - 2 * msy * ratio;
+                    else sx = msx - 2 * msx * ratio;
+                    double px, py;
+                    ImageScreenToPan(sx, sy, out px, out py);
+                    imagePanTransform.X = px;
+                    imagePanTransform.Y = py;
+                    ClampImagePan();
                     UpdateImageScrollIndicators();
                 };
                 stage.Children.Add(imageScrollBars);
+                stage.SizeChanged += delegate { if (isImage) ClampImagePan(); };
             }
             PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
             {
@@ -973,12 +973,13 @@ namespace QuickLook
                 {
                     if (!draggingImage || imagePanTransform == null) return;
                     Point p = e.GetPosition(stage);
-                    imagePanTransform.X += (p.X - imageDragStart.X) * 2.2;
-                    imagePanTransform.Y += (p.Y - imageDragStart.Y) * 2.2;
-                    double maxPanX = Math.Max(0, (pic.ActualWidth * imageZoom - stage.ActualWidth) / 2);
-                    double maxPanY = Math.Max(0, (pic.ActualHeight * imageZoom - stage.ActualHeight) / 2);
-                    imagePanTransform.X = Math.Max(-maxPanX, Math.Min(maxPanX, imagePanTransform.X));
-                    imagePanTransform.Y = Math.Max(-maxPanY, Math.Min(maxPanY, imagePanTransform.Y));
+                    double adx = (p.X - imageDragStart.X) * 2.2;
+                    double ady = (p.Y - imageDragStart.Y) * 2.2;
+                    double rot = ((angle % 360) + 360) % 360 * Math.PI / 180.0;
+                    double rcos = Math.Cos(rot), rsin = Math.Sin(rot);
+                    imagePanTransform.X += adx * rcos + ady * rsin;
+                    imagePanTransform.Y += -adx * rsin + ady * rcos;
+                    ClampImagePan();
                     imageDragStart = p;
                     UpdateImageScrollIndicators();
                 };
@@ -1953,21 +1954,87 @@ namespace QuickLook
             {
                 zoomResetBtn.Visibility = imageZoom > 1.01 ? Visibility.Visible : Visibility.Collapsed;
             }
+            ClampImagePan();
             UpdateImageScrollIndicators();
         }
         void UpdateImageScrollIndicators()
         {
-            if (imageScrollBars == null || stage == null || pic == null || imagePanTransform == null) return;
+            if (imageScrollBars == null || stage == null || pic == null) return;
             double sw = stage.ActualWidth, sh = stage.ActualHeight;
-            if (sw <= 1 || sh <= 1 || pic.ActualWidth <= 0 || pic.ActualHeight <= 0) return;
-            double maxPanX = Math.Max(0, (pic.ActualWidth * imageZoom - sw) / 2);
-            double maxPanY = Math.Max(0, (pic.ActualHeight * imageZoom - sh) / 2);
-            bool needH = maxPanX > 1, needV = maxPanY > 1;
-            double hr = maxPanX > 0 ? (maxPanX - imagePanTransform.X) / (2 * maxPanX) : 0;
-            double vr = maxPanY > 0 ? (maxPanY - imagePanTransform.Y) / (2 * maxPanY) : 0;
-            double hView = maxPanX > 0 ? sw / (sw + 2 * maxPanX) : 1;
-            double vView = maxPanY > 0 ? sh / (sh + 2 * maxPanY) : 1;
+            if (sw <= 1 || sh <= 1) return;
+            double s, maxSX, maxSY, maxPX, maxPY;
+            GetImageGeometry(out s, out maxSX, out maxSY, out maxPX, out maxPY);
+            double sx, sy;
+            ImagePanToScreen(out sx, out sy);
+            bool needH = maxSX > 1, needV = maxSY > 1;
+            double hr = maxSX > 0 ? (maxSX - sx) / (2 * maxSX) : 0;
+            double vr = maxSY > 0 ? (maxSY - sy) / (2 * maxSY) : 0;
+            double hView = maxSX > 0 ? sw / (sw + 2 * maxSX) : 1;
+            double vView = maxSY > 0 ? sh / (sh + 2 * maxSY) : 1;
             imageScrollBars.FlashManual(needV, vr, vView, needH, hr, hView);
+        }
+        // Fit scale of the picture inside the stage plus the on-screen pan range. All limits are
+        // computed from the picture's displayed size so panning/zooming can never reveal the
+        // background around the image.
+        void GetImageGeometry(out double scale, out double maxScreenX, out double maxScreenY, out double maxPanX, out double maxPanY)
+        {
+            scale = 1; maxScreenX = maxScreenY = maxPanX = maxPanY = 0;
+            if (stage == null || pic == null) return;
+            double sw = stage.ActualWidth, sh = stage.ActualHeight;
+            if (sw <= 1 || sh <= 1) return;
+            double ow = 0, oh = 0;
+            BitmapSource bs = pic.Source as BitmapSource;
+            if (bs != null) { ow = bs.PixelWidth; oh = bs.PixelHeight; }
+            if (ow <= 0) ow = pic.ActualWidth;
+            if (oh <= 0) oh = pic.ActualHeight;
+            if (ow <= 0 || oh <= 0) return;
+            double a = ((angle % 360) + 360) % 360;
+            bool swapped = Math.Abs(a - 90) < 0.5 || Math.Abs(a - 270) < 0.5;
+            double iw = swapped ? oh : ow;
+            double ih = swapped ? ow : oh;
+            scale = Math.Min(sw / iw, sh / ih);
+            if (scale <= 0) { scale = 1; }
+            double screenW = iw * scale;
+            double screenH = ih * scale;
+            maxScreenX = Math.Max(0, (screenW * imageZoom - sw) / 2);
+            maxScreenY = Math.Max(0, (screenH * imageZoom - sh) / 2);
+            if (swapped) { maxPanX = maxScreenY / scale; maxPanY = maxScreenX / scale; }
+            else { maxPanX = maxScreenX / scale; maxPanY = maxScreenY / scale; }
+        }
+        void ImagePanToScreen(out double sx, out double sy)
+        {
+            sx = sy = 0;
+            if (imagePanTransform == null || stage == null || pic == null) return;
+            double s, msx, msy, mpx, mpy;
+            GetImageGeometry(out s, out msx, out msy, out mpx, out mpy);
+            double a = ((angle % 360) + 360) % 360 * Math.PI / 180.0;
+            double cos = Math.Cos(a), sin = Math.Sin(a);
+            double px = imagePanTransform.X, py = imagePanTransform.Y;
+            sx = (px * cos - py * sin) * s;
+            sy = (px * sin + py * cos) * s;
+        }
+        void ImageScreenToPan(double sx, double sy, out double px, out double py)
+        {
+            px = py = 0;
+            if (imagePanTransform == null || stage == null || pic == null) return;
+            double s, msx, msy, mpx, mpy;
+            GetImageGeometry(out s, out msx, out msy, out mpx, out mpy);
+            if (s <= 0) s = 1;
+            double a = ((angle % 360) + 360) % 360 * Math.PI / 180.0;
+            double cos = Math.Cos(a), sin = Math.Sin(a);
+            double x = sx / s, y = sy / s;
+            px = x * cos + y * sin;
+            py = -x * sin + y * cos;
+        }
+        void ClampImagePan()
+        {
+            if (imagePanTransform == null || stage == null || pic == null) return;
+            double s, msx, msy, maxPX, maxPY;
+            GetImageGeometry(out s, out msx, out msy, out maxPX, out maxPY);
+            if (imagePanTransform.X > maxPX) imagePanTransform.X = maxPX;
+            if (imagePanTransform.X < -maxPX) imagePanTransform.X = -maxPX;
+            if (imagePanTransform.Y > maxPY) imagePanTransform.Y = maxPY;
+            if (imagePanTransform.Y < -maxPY) imagePanTransform.Y = -maxPY;
         }
         void UpdatePlayGlyph()
         {
