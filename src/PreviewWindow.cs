@@ -1513,7 +1513,7 @@ namespace QuickLook
         }
         void LoadAudio(VideoItem item)
         {
-            footerRow.Height = new GridLength(74);
+            footerRow.Height = new GridLength(58);
             if (footer != null) footer.Visibility = Visibility.Visible;
             officeViewer = null;
             officeScroll.Visibility = Visibility.Collapsed;
@@ -1531,7 +1531,7 @@ namespace QuickLook
             if (muteBtn != null) muteBtn.Visibility = Visibility.Visible;
             if (fullscreenBtn != null) fullscreenBtn.Visibility = Visibility.Collapsed;
             SetOfficeChrome(false);
-            ApplyAudioLook();
+            ApplyVideoLook();
             seekStep = 15;
             UpdateSeekButtons(15);
             if (audioDurationText != null) audioDurationText.Text = "\u65F6\u95F4\uFF1A--:--";
