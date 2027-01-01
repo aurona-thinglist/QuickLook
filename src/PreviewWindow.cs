@@ -958,6 +958,10 @@ namespace QuickLook
                 stage.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
                 {
                     if (!isImage) return;
+                    for (DependencyObject d = e.OriginalSource as DependencyObject; d != null && d != stage; d = VisualTreeHelper.GetParent(d))
+                    {
+                        if (d is AutoHideScrollBars) return;
+                    }
                     draggingImage = true;
                     imageDragStart = e.GetPosition(stage);
                     stage.Cursor = HandCursor.Open;

@@ -35,6 +35,8 @@ namespace QuickLook
             Background = null;
             ClipToBounds = true;
             Opacity = 0;
+            // Keep the normal arrow even when the parent pan handler sets a hand cursor.
+            Cursor = Cursors.Arrow;
 
             canvas = new Canvas();
             canvas.Background = null;
@@ -249,7 +251,7 @@ namespace QuickLook
             hasH = needH;
             if (!needV && !needH) return;
 
-            const double bar = 8.0, thick = 5.0, inset = 3.0, crossGap = 4.0;
+            const double bar = 8.0, thick = 5.0, inset = 8.0, crossGap = 4.0;
             if (needV)
             {
                 double trackX = w - bar - inset;

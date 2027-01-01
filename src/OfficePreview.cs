@@ -2977,6 +2977,12 @@ namespace QuickLook
             MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
             {
                 if (scroll.ActualWidth <= 0) return;
+                // Clicks on the overlay scrollbar thumbs must not start page panning (keeps the
+                // normal arrow cursor and the thumb's own mouse capture).
+                for (DependencyObject d = e.OriginalSource as DependencyObject; d != null && d != this; d = VisualTreeHelper.GetParent(d))
+                {
+                    if (d is AutoHideScrollBars) return;
+                }
                 dragging = true;
                 dragStart = e.GetPosition(this);
                 Cursor = HandCursor.Open;
