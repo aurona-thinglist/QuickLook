@@ -458,8 +458,11 @@ namespace QuickLook
         double iconX;
         double iconY;
 
-        public PreviewWindow(List<VideoItem> items, int startIndex)
+        bool prewarmMode;
+
+        public PreviewWindow(List<VideoItem> items, int startIndex, bool prewarm = false)
         {
+            prewarmMode = prewarm;
             explorerWindow = Native.GetForegroundWindow();
             this.items = items;
             index = Math.Max(0, Math.Min(items.Count - 1, startIndex));
@@ -974,10 +977,13 @@ namespace QuickLook
             // Own selection watcher: when the source Explorer window is active (or the pointer is
             // over it), follow the selected file even if the keyboard controller state is out of
             // sync. This makes clicking another file in Explorer switch the preview reliably.
-            selectionTimer = new DispatcherTimer(DispatcherPriority.Normal);
-            selectionTimer.Interval = TimeSpan.FromMilliseconds(300);
-            selectionTimer.Tick += delegate { SyncSelectionFromExplorer(); };
-            selectionTimer.Start();
+            if (!prewarmMode)
+            {
+                selectionTimer = new DispatcherTimer(DispatcherPriority.Normal);
+                selectionTimer.Interval = TimeSpan.FromMilliseconds(300);
+                selectionTimer.Tick += delegate { SyncSelectionFromExplorer(); };
+                selectionTimer.Start();
+            }
 
             Activated += delegate { activatedOnce = true; };
             Deactivated += delegate

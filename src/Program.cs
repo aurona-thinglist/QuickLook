@@ -176,8 +176,24 @@ namespace QuickLook
                     ShellContext.Prewarm();
                     System.Collections.Generic.List<VideoItem> warmItems = new System.Collections.Generic.List<VideoItem>();
                     warmItems.Add(new VideoItem(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app.ico")));
-                    PreviewWindow warm = new PreviewWindow(warmItems, 0);
-                    warm = null;
+                    // Actually show the window once (offscreen, never activated) so WPF has created
+                    // its first window / render target by the time the user presses Space.
+                    PreviewWindow warm = new PreviewWindow(warmItems, 0, true);
+                    warm.ShowInTaskbar = false;
+                    warm.Topmost = false;
+                    warm.ShowActivated = false;
+                    warm.WindowStartupLocation = WindowStartupLocation.Manual;
+                    warm.Left = -30000;
+                    warm.Top = -30000;
+                    warm.Show();
+                    DispatcherTimer closePrewarm = new DispatcherTimer(DispatcherPriority.Background);
+                    closePrewarm.Interval = TimeSpan.FromMilliseconds(500);
+                    closePrewarm.Tick += delegate
+                    {
+                        closePrewarm.Stop();
+                        try { warm.Close(); } catch { }
+                    };
+                    closePrewarm.Start();
                     Log.Write("prewarmed in " + (Environment.TickCount - pw0) + "ms");
                 }
                 catch (Exception ex)
