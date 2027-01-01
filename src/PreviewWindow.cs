@@ -1046,12 +1046,12 @@ namespace QuickLook
             textViewer.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             textViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
             textViewer.BorderThickness = new Thickness(0);
-            textViewer.Background = Brushes.Transparent;
-            textViewer.Foreground = new SolidColorBrush(Theme.IsDark ? Color.FromRgb(0xF2, 0xF2, 0xF7) : Color.FromRgb(0x1C, 0x1C, 0x1E));
+            textViewer.Background = Brushes.White;
+            textViewer.Foreground = new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x1E));
             textViewer.FontFamily = Theme.UiFont;
             textViewer.FontSize = 14;
             textViewer.Padding = new Thickness(22, 16, 22, 16);
-            textViewer.SelectionBrush = new SolidColorBrush(Theme.IsDark ? Color.FromArgb(0x66, 0x0A, 0x84, 0xFF) : Color.FromArgb(0x66, 0x00, 0x7A, 0xFF));
+            textViewer.SelectionBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x00, 0x7A, 0xFF));
             textViewer.CaretBrush = textViewer.Foreground;
             textViewer.IsTabStop = false;
             stage.Children.Insert(0, textViewer);
@@ -2443,7 +2443,7 @@ namespace QuickLook
             officeViewer = null;
             officeScroll.Visibility = Visibility.Collapsed;
             officeScroll.Background = Brushes.Transparent;
-            SetOfficeChrome(false);
+            SetOfficeChrome(true);
             videoBox.Visibility = Visibility.Collapsed;
             videoBox.Opacity = 1;
             imageBox.Visibility = Visibility.Collapsed;
