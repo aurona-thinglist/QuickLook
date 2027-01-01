@@ -190,9 +190,17 @@ namespace QuickLook
                     warm.Top = -30000;
                     warm.Opacity = 0;
                     warm.Show();
-                    // Keep it shown at Opacity 0 (not closed/hidden): closing it would tear down the
-                    // warm media/render state before the first real preview uses it.
                     prewarmWindow = warm;
+                    // Hide the warm window shortly after; leaving an invisible off-screen window shown
+                    // broke window activation (About dialog could open behind the active app).
+                    DispatcherTimer hidePrewarm = new DispatcherTimer(DispatcherPriority.Background);
+                    hidePrewarm.Interval = TimeSpan.FromMilliseconds(600);
+                    hidePrewarm.Tick += delegate
+                    {
+                        hidePrewarm.Stop();
+                        try { warm.Hide(); } catch { }
+                    };
+                    hidePrewarm.Start();
                     Log.Write("prewarmed in " + (Environment.TickCount - pw0) + "ms");
                 }
                 catch (Exception ex)
@@ -460,6 +468,7 @@ namespace QuickLook
                 aboutRow.MouseLeftButtonUp += delegate
                 {
                     popup.IsOpen = false;
+                    try { if (prewarmWindow != null) prewarmWindow.Hide(); } catch { }
                     AboutDialog dlg = new AboutDialog();
                     dlg.ShowDialog();
                 };

@@ -19,6 +19,7 @@ namespace QuickLook
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Topmost = true;
             Width = 360;
             Height = 250;
 

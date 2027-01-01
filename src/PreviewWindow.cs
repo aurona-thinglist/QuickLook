@@ -1349,6 +1349,7 @@ namespace QuickLook
         void LoadVideo(VideoItem item)
         {
             footerRow.Height = new GridLength(58);
+        if (footer != null) footer.Visibility = Visibility.Visible;
             officeViewer = null;
             officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
             officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -1581,7 +1582,8 @@ namespace QuickLook
 
         void LoadOffice(VideoItem item)
         {
-            footerRow.Height = new GridLength(6);
+        footerRow.Height = new GridLength(0);
+        if (footer != null) footer.Visibility = Visibility.Collapsed;
             loadingText.Visibility = Visibility.Collapsed;
             videoBox.Visibility = Visibility.Collapsed;
             imageBox.Visibility = Visibility.Collapsed;
@@ -1672,7 +1674,8 @@ namespace QuickLook
 
         void LoadImage(VideoItem item)
         {
-            footerRow.Height = new GridLength(6);
+        footerRow.Height = new GridLength(0);
+        if (footer != null) footer.Visibility = Visibility.Collapsed;
             officeViewer = null;
             officeScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
             officeScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -2217,7 +2220,8 @@ namespace QuickLook
                         Grid.SetRowSpan(stage, 1);
                     }
                     if (headerRow != null) headerRow.Height = new GridLength(52);
-                    if (footerRow != null) footerRow.Height = new GridLength(58);
+                    if (footerRow != null) footerRow.Height = new GridLength((isImage || isOffice) ? 0 : 58);
+                    if (footer != null) footer.Visibility = (isImage || isOffice) ? Visibility.Collapsed : Visibility.Visible;
                 }
                 isFullscreen = !isFullscreen;
                 rootElement.Width = Width;
