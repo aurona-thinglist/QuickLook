@@ -165,24 +165,19 @@ namespace QuickLook
       <Border x:Name='Header' Grid.Row='0' Panel.ZIndex='10' Background='#33FFFFFF' BorderBrush='#1A000000' BorderThickness='0,0,0,1'>
         <Grid Margin='18,0,12,0'>
           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width='Auto'/>
             <ColumnDefinition Width='*'/>
             <ColumnDefinition Width='Auto'/>
           </Grid.ColumnDefinitions>
-          <Grid Grid.Column='0' VerticalAlignment='Center'>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width='Auto'/>
-              <ColumnDefinition Width='*'/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column='0' Orientation='Horizontal' VerticalAlignment='Center'>
-              <Button x:Name='CloseBtn' Style='{StaticResource CloseButton}' Content='&#xE711;' Margin='0,0,4,0' VerticalAlignment='Center'/>
-              <Button x:Name='FullscreenBtn' Style='{StaticResource FullscreenButton}' Content='&#xE740;' VerticalAlignment='Center'/>
-            </StackPanel>
-            <StackPanel Grid.Column='1' VerticalAlignment='Center'>
-              <TextBlock x:Name='TitleText' Foreground='#1C1C1E' FontFamily='__FONT__' FontSize='13.5' TextTrimming='CharacterEllipsis' MaxWidth='240' HorizontalAlignment='Left'/>
-              <TextBlock x:Name='SubText' Foreground='#73737A' FontFamily='__FONT__' FontSize='11' Margin='0,2,0,0' Visibility='Collapsed'/>
-            </StackPanel>
-          </Grid>
-          <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+          <StackPanel Grid.Column='0' Orientation='Horizontal' VerticalAlignment='Center'>
+            <Button x:Name='CloseBtn' Style='{StaticResource CloseButton}' Content='&#xE711;' Margin='0,0,4,0' VerticalAlignment='Center'/>
+            <Button x:Name='FullscreenBtn' Style='{StaticResource FullscreenButton}' Content='&#xE740;' VerticalAlignment='Center'/>
+          </StackPanel>
+          <StackPanel Grid.Column='1' VerticalAlignment='Center'>
+            <TextBlock x:Name='TitleText' Foreground='#1C1C1E' FontFamily='__FONT__' FontSize='13.5' TextTrimming='CharacterEllipsis' MaxWidth='240' HorizontalAlignment='Left'/>
+            <TextBlock x:Name='SubText' Foreground='#73737A' FontFamily='__FONT__' FontSize='11' Margin='0,2,0,0' Visibility='Collapsed'/>
+          </StackPanel>
+          <StackPanel Grid.Column='2' Orientation='Horizontal' VerticalAlignment='Center'>
             <StackPanel x:Name='NormalButtons' Orientation='Horizontal'>
               <Button x:Name='ZoomResetBtn' Style='{StaticResource TextButton}' Content='还原' Visibility='Collapsed' ToolTip='还原图片缩放'/><Button x:Name='TrimBtn' Style='{StaticResource IconButton}' Content='&#xE7A8;' ToolTip='裁剪视频'/>
               <Button x:Name='RotateBtn' Style='{StaticResource IconButton}' ToolTip='旋转 90°（Shift 逆时针）'>
@@ -413,6 +408,7 @@ namespace QuickLook
         Button rotateBtn;
 
         Button openBtn;
+        TextBlock openBtnText;
         Button closeBtn;
         Grid videoControls;
         TextBlock imageInfo;
@@ -433,6 +429,20 @@ namespace QuickLook
         string convertSourcePath;
         double convertTotal;
         int convertGeneration;
+        Grid rotationPanel;
+        TextBlock rotationText;
+        ProgressBar rotationBar;
+        DispatcherTimer rotationPromptTimer;
+        bool rotationInProgress;
+        int rotationGeneration;
+        Process rotationProcess;
+        string rotationTempPath;
+        double rotationTotal;
+        bool rotationGpuAttempt;
+        DispatcherTimer imageRotateTimer;
+        bool imageRotateSaving;
+        bool imageRotationHandedOff;
+        bool rotationPromptOpen;
         bool converting;
         bool triedConverted;
         bool convertFailed;
@@ -863,6 +873,14 @@ namespace QuickLook
             rotateBtn = (Button)fe.FindName("RotateBtn");
 
             openBtn = (Button)fe.FindName("OpenBtn");
+            openBtnText = new TextBlock();
+            openBtnText.TextTrimming = TextTrimming.CharacterEllipsis;
+            openBtnText.TextWrapping = TextWrapping.NoWrap;
+            openBtnText.MaxWidth = 150;
+            openBtnText.VerticalAlignment = VerticalAlignment.Center;
+            openBtnText.Text = "打开";
+            openBtn.Content = openBtnText;
+            openBtn.ToolTip = "用默认应用打开";
             closeBtn = (Button)fe.FindName("CloseBtn");
             videoControls = (Grid)fe.FindName("VideoControls");
             imageInfo = (TextBlock)fe.FindName("ImageInfo");
@@ -1039,6 +1057,33 @@ namespace QuickLook
                 mpvHost.Focusable = false;
                 mpvHost.Visibility = Visibility.Collapsed;
                 stage.Children.Add(mpvHost);
+
+                // Progress overlay for writing a rotated video back to disk.
+                Grid rp = new Grid();
+                rp.Visibility = Visibility.Collapsed;
+                rp.Background = new SolidColorBrush(Color.FromArgb(0xC8, 0, 0, 0));
+                rp.IsHitTestVisible = true;
+                Panel.SetZIndex(rp, 200);
+                StackPanel rsp = new StackPanel();
+                rsp.HorizontalAlignment = HorizontalAlignment.Center;
+                rsp.VerticalAlignment = VerticalAlignment.Center;
+                rotationText = new TextBlock();
+                rotationText.Text = "正在旋转视频…";
+                rotationText.FontSize = 15;
+                rotationText.Foreground = Brushes.White;
+                rotationText.FontFamily = Theme.UiFont;
+                rotationText.HorizontalAlignment = HorizontalAlignment.Center;
+                rotationBar = new ProgressBar();
+                rotationBar.Width = 280;
+                rotationBar.Height = 6;
+                rotationBar.Margin = new Thickness(0, 14, 0, 0);
+                rotationBar.Minimum = 0;
+                rotationBar.Maximum = 100;
+                rsp.Children.Add(rotationText);
+                rsp.Children.Add(rotationBar);
+                rp.Children.Add(rsp);
+                stage.Children.Add(rp);
+                rotationPanel = rp;
                 stage.SizeChanged += delegate { if (isImage) ClampImagePan(); };
             }
             textViewer = new TextBox();
@@ -1158,7 +1203,9 @@ namespace QuickLook
                 try { player.Close(); } catch { }
                 if (LegacyPreview.Current != null) { try { LegacyPreview.Current.UnloadPreview(); } catch { } LegacyPreview.Current = null; }
                 if (selectionTimer != null) { selectionTimer.Stop(); selectionTimer = null; }
-                if (!isImage && angle != 0) SaveRotationToFile();
+                HandOffPendingImageRotation();
+                StopImageRotationTimer();
+                CancelRotation();
             };
 
             // Own selection watcher: when the source Explorer window is active (or the pointer is
@@ -1176,6 +1223,7 @@ namespace QuickLook
             Deactivated += delegate
             {
                 if (!activatedOnce || closing || suppressDeactivate || trimMode) return;
+                if (IsRotationBusyOrPrompting()) return;
                 // Wait a moment before deciding: when the click lands on Explorer the foreground
                 // window / cursor state settles a few milliseconds later, and dragging the window
                 // (DragMove) can reorder these events. Closing here immediately used to make the
@@ -1440,6 +1488,11 @@ namespace QuickLook
 
         void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (rotationInProgress && e.Key != Key.Escape && e.Key != Key.Space)
+            {
+                e.Handled = true;
+                return;
+            }
             if (IsWordMode && (e.Key == Key.Left || e.Key == Key.Right || e.Key == Key.Up || e.Key == Key.Down))
             {
                 e.Handled = true;
@@ -1602,6 +1655,7 @@ namespace QuickLook
         void LoadItem(int i)
         {
             CancelConvert();
+            StopImageRotationTimer();
             officeGeneration++;
             if (imageScrollBars != null) imageScrollBars.HideNow();
             index = i;
@@ -2371,6 +2425,7 @@ namespace QuickLook
 
         public void NavigateArrow(int dx, int dy)
         {
+            if (rotationInProgress) return;
             int step = (dx > 0 || dy > 0) ? 1 : -1;
             if (isImage)
             {
@@ -2808,13 +2863,7 @@ namespace QuickLook
                 string error = null;
                 try
                 {
-                    bmp = new BitmapImage();
-                    bmp.BeginInit();
-                    bmp.UriSource = new Uri(imagePath);
-                    bmp.CacheOption = BitmapCacheOption.OnLoad;
-                    bmp.DecodePixelWidth = 2560;
-                    bmp.EndInit();
-                    bmp.Freeze();
+                    bmp = LoadBitmapImageFromFile(imagePath, 2560, false);
                 }
                 catch (Exception ex)
                 {
@@ -2911,7 +2960,7 @@ namespace QuickLook
         void UpdateChrome()
         {
             defaultAppName = AppInfo.GetDefaultAppName(items[index].Path);
-            openBtn.Content = "用 " + defaultAppName + " 打开";
+            if (openBtnText != null) openBtnText.Text = "用 " + defaultAppName + " 打开";
             openBtn.ToolTip = "用默认应用（" + defaultAppName + "）打开";
         }
 
@@ -2995,6 +3044,7 @@ namespace QuickLook
         }
         void OnMediaFailed(object sender, ExceptionRoutedEventArgs e)
         {
+            if (rotationInProgress) { loadingText.Visibility = Visibility.Collapsed; return; }
             if (openWatchdog != null) openWatchdog.Stop();
             loadingText.Visibility = Visibility.Collapsed;
             Log.Write("MediaFailed for " + (items.Count > index ? items[index].Path : "?") + " : " + (e.ErrorException == null ? "?" : e.ErrorException.Message));
@@ -3251,7 +3301,316 @@ namespace QuickLook
 
         void Rotate(double delta)
         {
+            if (rotationInProgress || imageRotateSaving) return;
             SetRotation(angle + delta);
+            if (IsVideoPreview()) ScheduleRotationPrompt();
+            else if (isImage) ScheduleImageRotationSave();
+        }
+
+        bool IsVideoPreview()
+        {
+            return !isImage && !isAudio && !isOffice && !isText;
+        }
+
+        void ScheduleRotationPrompt()
+        {
+            if (closing || rotationInProgress || !IsVideoPreview()) return;
+            double a = ((angle % 360) + 360) % 360;
+            if (a < 0.01)
+            {
+                if (rotationPromptTimer != null) rotationPromptTimer.Stop();
+                return;
+            }
+            if (rotationPromptTimer == null)
+            {
+                rotationPromptTimer = new DispatcherTimer(DispatcherPriority.Normal);
+                rotationPromptTimer.Interval = TimeSpan.FromMilliseconds(700);
+                rotationPromptTimer.Tick += delegate
+                {
+                    rotationPromptTimer.Stop();
+                    PromptRotation();
+                };
+            }
+            rotationPromptTimer.Stop();
+            rotationPromptTimer.Start();
+        }
+
+        void PromptRotation()
+        {
+            if (closing || rotationInProgress || converting || !IsVideoPreview()) return;
+            double a = ((angle % 360) + 360) % 360;
+            if (a < 0.01 || items == null || index < 0 || index >= items.Count) return;
+            string input = items[index].Path;
+            if (string.IsNullOrEmpty(input) || !File.Exists(input)) return;
+            Log.Write("rotation prompt: " + input + " angle=" + (int)a);
+            bool confirmed = false;
+            rotationPromptOpen = true;
+            try
+            {
+                confirmed = QuickDialog.Confirm(this, "旋转视频",
+                    "是否将视频按当前预览方向旋转 " + (int)a + "° 并写回原文件？\n\n原文件会被覆盖，处理期间请稍候。",
+                    "旋转", "取消");
+            }
+            finally { rotationPromptOpen = false; }
+            if (!confirmed) return;
+            StartRotationSave(input, a);
+        }
+
+        bool IsRotationBusyOrPrompting()
+        {
+            return rotationInProgress || rotationPromptOpen || imageRotateSaving ||
+                   (rotationPromptTimer != null && rotationPromptTimer.IsEnabled) ||
+                   (imageRotateTimer != null && imageRotateTimer.IsEnabled);
+        }
+
+        void StopImageRotationTimer()
+        {
+            if (imageRotateTimer != null) imageRotateTimer.Stop();
+        }
+
+        void HandOffPendingImageRotation()
+        {
+            if (imageRotationHandedOff || !isImage || imageRotateSaving) return;
+            if (items == null || index < 0 || index >= items.Count) return;
+            if (imageRotateTimer == null || !imageRotateTimer.IsEnabled) return;
+            string input = items[index].Path;
+            double a = ((angle % 360) + 360) % 360;
+            if (a < 0.01 || string.IsNullOrEmpty(input) || !File.Exists(input)) return;
+            imageRotationHandedOff = true;
+            StopImageRotationTimer();
+            try { if (pic != null) pic.Source = null; } catch { }
+            try { GC.Collect(); GC.WaitForPendingFinalizers(); } catch { }
+            Log.Write("image rotation background start: " + input + " angle=" + (int)a);
+            System.Threading.Thread t = new System.Threading.Thread(delegate()
+            {
+                try
+                {
+                    bool ok = RotateImageFile(input, a);
+                    if (!ok) Log.Write("image rotation background failed: " + input);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("image rotation background failed: " + ex.Message);
+                }
+            });
+            t.SetApartmentState(System.Threading.ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        void ScheduleImageRotationSave()
+        {
+            if (closing || !isImage || imageRotateSaving) return;
+            double a = ((angle % 360) + 360) % 360;
+            if (a < 0.01)
+            {
+                StopImageRotationTimer();
+                return;
+            }
+            if (imageRotateTimer == null)
+            {
+                imageRotateTimer = new DispatcherTimer(DispatcherPriority.Normal);
+                imageRotateTimer.Interval = TimeSpan.FromMilliseconds(700);
+                imageRotateTimer.Tick += delegate
+                {
+                    imageRotateTimer.Stop();
+                    SaveImageRotationNow();
+                };
+            }
+            imageRotateTimer.Stop();
+            imageRotateTimer.Start();
+        }
+
+        static bool IsWpfImageExtension(string ext)
+        {
+            return ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".bmp" ||
+                   ext == ".tif" || ext == ".tiff";
+        }
+
+        static BitmapSource RotateBitmapDeep(BitmapSource source, double degrees)
+        {
+            if (source == null) return null;
+            BitmapSource rotated = source;
+            if (degrees > 0.01)
+            {
+                TransformedBitmap tb = new TransformedBitmap(source, new RotateTransform(degrees));
+                tb.Freeze();
+                rotated = tb;
+            }
+            int w = rotated.PixelWidth, h = rotated.PixelHeight;
+            int stride = (w * rotated.Format.BitsPerPixel + 7) / 8;
+            byte[] pixels = new byte[stride * h];
+            rotated.CopyPixels(pixels, stride, 0);
+            BitmapSource copy = BitmapSource.Create(w, h, rotated.DpiX, rotated.DpiY, rotated.Format, rotated.Palette, pixels, stride);
+            copy.Freeze();
+            return copy;
+        }
+
+        bool RotateImageFile(string input, double a)
+        {
+            string ext = Path.GetExtension(input).ToLowerInvariant();
+            if (IsWpfImageExtension(ext)) return RotateImageFileWpf(input, a, ext);
+            if (ext == ".gif" || ext == ".webp") return RotateImageFileFfmpeg(input, a, ext);
+            Log.Write("image rotation unsupported format: " + input);
+            return false;
+        }
+
+        static BitmapImage LoadBitmapImageFromFile(string path, int decodeWidth, bool preservePixelFormat)
+        {
+            byte[] bytes = File.ReadAllBytes(path);
+            MemoryStream ms = new MemoryStream(bytes, false);
+            BitmapImage bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.StreamSource = ms;
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            if (decodeWidth > 0) bmp.DecodePixelWidth = decodeWidth;
+            if (preservePixelFormat) bmp.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+
+        bool RotateImageFileWpf(string input, double a, string ext)
+        {
+            string dir = Path.GetDirectoryName(input) ?? "";
+            string tmp = Path.Combine(dir, "." + Path.GetFileNameWithoutExtension(input) + ".rot.tmp" + ext);
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            try
+            {
+                BitmapImage bmp = LoadBitmapImageFromFile(input, 0, true);
+                BitmapSource rotated = bmp;
+                if (a > 0.01)
+                {
+                    TransformedBitmap tb = new TransformedBitmap(bmp, new RotateTransform(a));
+                    tb.Freeze();
+                    rotated = tb;
+                }
+                BitmapEncoder encoder;
+                if (ext == ".jpg" || ext == ".jpeg")
+                {
+                    JpegBitmapEncoder j = new JpegBitmapEncoder();
+                    j.QualityLevel = 95;
+                    encoder = j;
+                }
+                else if (ext == ".png") encoder = new PngBitmapEncoder();
+                else if (ext == ".bmp") encoder = new BmpBitmapEncoder();
+                else encoder = new TiffBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(rotated));
+                using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
+                {
+                    encoder.Save(fs);
+                }
+                if (!ReplaceFileWithBackup(input, tmp))
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                    return false;
+                }
+                Log.Write("image rotation saved: " + input + " angle=" + (int)a);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("image rotation save failed: " + ex.Message);
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                return false;
+            }
+        }
+
+        bool RotateImageFileFfmpeg(string input, double a, string ext)
+        {
+            string dir = Path.GetDirectoryName(input) ?? "";
+            string tmp = Path.Combine(dir, "." + Path.GetFileNameWithoutExtension(input) + ".rot.tmp" + ext);
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            string ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "ffmpeg.exe");
+            if (!File.Exists(ffmpeg)) return false;
+            string vf = a == 180 ? "hflip,vflip" : (a == 270 ? "transpose=2" : "transpose=1");
+            string extra = ext == ".webp" ? "-c:v libwebp -quality 90" : "-c:v gif";
+            string args = string.Format("-y -hide_banner -loglevel error -i \"{0}\" -vf \"{1}\" {2} \"{3}\"", input, vf, extra, tmp);
+            try
+            {
+                if (!RunProcess(ffmpeg, args) || !File.Exists(tmp) || new FileInfo(tmp).Length <= 0)
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                    return false;
+                }
+                if (!ReplaceFileWithBackup(input, tmp))
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                    return false;
+                }
+                Log.Write("image rotation saved (ffmpeg): " + input + " angle=" + (int)a);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("image rotation ffmpeg failed: " + ex.Message);
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                return false;
+            }
+        }
+
+        static bool ReplaceFileWithBackup(string input, string tmp)
+        {
+            string bak = input + "." + Guid.NewGuid().ToString("N") + ".qlrot.bak";
+            try
+            {
+                File.Move(input, bak);
+                File.Move(tmp, input);
+                try { File.Delete(bak); } catch { }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("file replace failed: " + ex.Message);
+                try { if (!File.Exists(input) && File.Exists(bak)) File.Move(bak, input); } catch { }
+                return false;
+            }
+        }
+
+        void SaveImageRotationNow()
+        {
+            if (closing || !isImage || imageRotateSaving) return;
+            if (items == null || index < 0 || index >= items.Count) return;
+            string input = items[index].Path;
+            double a = ((angle % 360) + 360) % 360;
+            if (a < 0.01 || string.IsNullOrEmpty(input) || !File.Exists(input)) return;
+            BitmapSource oldDisplay = pic != null ? pic.Source as BitmapSource : null;
+            BitmapSource newDisplay = null;
+            try { newDisplay = RotateBitmapDeep(oldDisplay, a); } catch { }
+            if (newDisplay != null)
+            {
+                // Switch the displayed bitmap in place before writing. Reloading the same path
+                // after the write flashes/caches the old image; setting the independent rotated
+                // bitmap here keeps the visual steady while the old file handle is released.
+                pic.Source = newDisplay;
+                pic.Width = newDisplay.PixelWidth;
+                pic.Height = newDisplay.PixelHeight;
+                angle = 0;
+                ApplyRotation();
+                RefreshPortraitButtons();
+                oldDisplay = null;
+                try { GC.Collect(); GC.WaitForPendingFinalizers(); } catch { }
+            }
+            imageRotateSaving = true;
+            bool ok = false;
+            try { ok = RotateImageFile(input, a); }
+            catch (Exception ex) { Log.Write("image rotation failed: " + ex.Message); }
+            imageRotateSaving = false;
+            if (closing) return;
+            if (!ok)
+            {
+                QuickDialog.Message(this, "旋转图片", "图片旋转写回失败。\n\n请确认文件未被其他程序占用，或该格式支持写回。");
+                return;
+            }
+            if (newDisplay != null)
+            {
+                try
+                {
+                    long size = new FileInfo(input).Length;
+                    imageInfo.Text = newDisplay.PixelWidth + " × " + newDisplay.PixelHeight + "   ·   " + AppInfo.FormatSize(size);
+                }
+                catch { }
+            }
         }
 
         public void SetRotation(double degrees)
@@ -3278,7 +3637,11 @@ namespace QuickLook
                 else rt.Angle = angle;
             }
 
-            // Refit the window to the rotated aspect ratio so there is no empty band on the sides.
+            // Refit the window to the rotated aspect ratio for images only. For videos, keep
+            // the window bounds while the preview rotates: the user may click rotate several
+            // times in a row, and the rotate button must stay in the same place. Black bars
+            // are allowed until the rotated file is written and reopened, which uses the
+            // new video dimensions in OnMediaOpened.
             try
             {
                 if (isImage)
@@ -3291,17 +3654,6 @@ namespace QuickLook
                         double a = ((angle % 360) + 360) % 360;
                         if (a == 90 || a == 270) { int t = iw; iw = ih; ih = t; }
                         AdjustWindowSize(iw, ih);
-                    }
-                }
-                else
-                {
-                    int vw = 0, vh = 0;
-                    try { vw = player.NaturalVideoWidth; vh = player.NaturalVideoHeight; } catch { }
-                    if (vw > 0 && vh > 0)
-                    {
-                        double a = ((angle % 360) + 360) % 360;
-                        if (a == 90 || a == 270) { int t = vw; vw = vh; vh = t; }
-                        AdjustWindowSize(vw, vh);
                     }
                 }
             }
@@ -4019,55 +4371,191 @@ namespace QuickLook
             }
         }
 
-        void SaveRotationToFile()
+        void StartRotationSave(string input, double a, bool forceCpu = false)
         {
+            if (rotationInProgress || converting) return;
+            string ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "ffmpeg.exe");
+            if (!File.Exists(ffmpeg))
+            {
+                QuickDialog.Message(this, "旋转视频", "没有找到 ffmpeg，无法旋转视频。");
+                return;
+            }
+            string dir = Path.GetDirectoryName(input) ?? "";
+            string tmp = Path.Combine(dir, "." + Path.GetFileNameWithoutExtension(input) + ".rot.tmp" + Path.GetExtension(input));
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            string vf = a == 180 ? "hflip,vflip" : (a == 270 ? "transpose=2" : "transpose=1");
+            string ext = Path.GetExtension(input).ToLowerInvariant();
+            bool x264Like = ext == ".mp4" || ext == ".m4v" || ext == ".mov" || ext == ".mkv";
+            rotationInProgress = true;
+            int gen = ++rotationGeneration;
+            rotationTempPath = tmp;
+            if (rotationPromptTimer != null) rotationPromptTimer.Stop();
+            try { if (openWatchdog != null) openWatchdog.Stop(); } catch { }
+            try { player.Stop(); player.Close(); } catch { }
+            try { if (mpvPlayer != null) StopMpv(); } catch { }
+            if (mpvHost != null) mpvHost.Visibility = Visibility.Collapsed;
+            if (videoBox != null) videoBox.Visibility = Visibility.Collapsed;
+            if (loadingText != null) loadingText.Visibility = Visibility.Collapsed;
+            if (errorPanel != null) errorPanel.Visibility = Visibility.Collapsed;
+            rotationTotal = 0;
+            try { rotationTotal = Filmstrip.GetDuration(input); } catch { }
+            rotationBar.IsIndeterminate = rotationTotal <= 0.5;
+            rotationBar.Value = 0;
+            rotationText.Text = "正在旋转视频（" + (int)a + "°）…";
+            if (rotationPanel != null) rotationPanel.Visibility = Visibility.Visible;
+            if (rotateBtn != null) rotateBtn.IsEnabled = false;
+
+            string gpu = (x264Like && !forceCpu) ? GpuAcceleration.ResolveEncoder(ffmpeg) : null;
+            rotationGpuAttempt = gpu != null;
+            string args;
+            if (gpu != null)
+            {
+                args = string.Format(
+                    "-y -hide_banner -loglevel error -nostdin -progress pipe:1 -i \"{0}\" -vf \"{1},format=yuv420p\" {2} -c:a copy \"{3}\"",
+                    input, vf, GpuAcceleration.EncoderOptions(gpu), tmp);
+            }
+            else
+            {
+                args = string.Format(
+                    "-y -hide_banner -loglevel error -nostdin -progress pipe:1 -i \"{0}\" -vf \"{1}\"{2} -threads 2 -c:a copy \"{3}\"",
+                    input, vf, x264Like ? " -preset veryfast" : "", tmp);
+            }
             try
             {
-                if (isImage) return;
-                if (items == null || index < 0 || index >= items.Count) return;
-                double a = ((angle % 360) + 360) % 360;
-                if (a == 0) return;
-                string input = items[index].Path;
-                if (string.IsNullOrEmpty(input) || !File.Exists(input)) return;
-                string dir = Path.GetDirectoryName(input) ?? "";
-                string tmp = Path.Combine(dir, "." + Path.GetFileNameWithoutExtension(input) + ".rot.tmp" + Path.GetExtension(input));
-                string vf = a == 180 ? "hflip,vflip" : (a == 270 ? "transpose=2" : "transpose=1");
-                string ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools", "ffmpeg.exe");
-                if (!File.Exists(ffmpeg)) return;
-
-                string args = string.Format("-y -hide_banner -loglevel error -i \"{0}\" -vf \"{1}\" -c:a copy \"{2}\"", input, vf, tmp);
-                System.Threading.Thread t = new System.Threading.Thread(delegate()
+                ProcessStartInfo psi = new ProcessStartInfo(ffmpeg, args);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                Process p = new Process();
+                p.StartInfo = psi;
+                p.EnableRaisingEvents = true;
+                p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
                 {
-                    bool ok = RunProcess(ffmpeg, args);
-                    if (ok && File.Exists(tmp) && new FileInfo(tmp).Length > 0)
+                    if (e.Data == null) return;
+                    string line = e.Data.Trim();
+                    if (!line.StartsWith("out_time_ms=") && !line.StartsWith("out_time_us=")) return;
+                    long us;
+                    if (!long.TryParse(line.Substring(line.IndexOf('=') + 1), out us) || us <= 0) return;
+                    double sec = us / 1000000.0;
+                    Dispatcher.BeginInvoke(new Action(delegate
                     {
-                        string bak = input + ".bak";
-                        try
-                        {
-                            File.Move(input, bak);
-                            File.Move(tmp, input);
-                            File.Delete(bak);
-                            Log.Write("rotation saved: " + input + " angle=" + a);
-                        }
-                        catch (Exception ex)
-                        {
-                            Log.Write("rotation save failed: " + ex.Message);
-                            try { if (File.Exists(bak) && !File.Exists(input)) File.Move(bak, input); } catch { }
-                        }
-                    }
-                    else
-                    {
-                        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
-                        Log.Write("rotation ffmpeg failed: " + input);
-                    }
-                });
-                t.IsBackground = true;
-                t.Start();
+                        if (gen != rotationGeneration || rotationTotal <= 0.5) return;
+                        double pct = Math.Max(0, Math.Min(99, sec / rotationTotal * 100));
+                        rotationBar.IsIndeterminate = false;
+                        rotationBar.Value = pct;
+                        rotationText.Text = "正在旋转视频（" + (int)a + "°）… " + (int)pct + "%";
+                    }));
+                };
+                p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null) Log.Write("rotate: " + e.Data);
+                };
+                p.Exited += delegate
+                {
+                    int code = -1;
+                    try { code = p.ExitCode; } catch { }
+                    Dispatcher.BeginInvoke(new Action(delegate { OnRotationExited(gen, code, tmp, input, a); }));
+                };
+                rotationProcess = p;
+                p.Start();
+                try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                Log.Write("rotation start: " + input + " angle=" + a + " encoder=" + (gpu == null ? "cpu/libx264" : gpu) +
+                          (gpu == null && x264Like ? " preset=veryfast" : "") + " priority=below normal");
             }
             catch (Exception ex)
             {
-                Log.Write("SaveRotationToFile: " + ex.Message);
+                rotationInProgress = false;
+                rotationGpuAttempt = false;
+                rotationProcess = null;
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                if (rotationPanel != null) rotationPanel.Visibility = Visibility.Collapsed;
+                if (rotateBtn != null) rotateBtn.IsEnabled = true;
+                Log.Write("rotation start failed: " + ex.Message);
+                QuickDialog.Message(this, "旋转视频", "旋转视频失败：" + ex.Message);
+                LoadItem(index);
             }
+        }
+
+        void OnRotationExited(int gen, int code, string tmp, string input, double a)
+        {
+            if (gen != rotationGeneration) return;
+            Process p = rotationProcess;
+            rotationProcess = null;
+            if (p != null) { try { p.Dispose(); } catch { } }
+            rotationInProgress = false;
+            rotationTempPath = null;
+            bool ok = false;
+            if (code == 0 && File.Exists(tmp) && new FileInfo(tmp).Length > 0)
+            {
+                string bak = input + "." + Guid.NewGuid().ToString("N") + ".qlrot.bak";
+                try
+                {
+                    File.Move(input, bak);
+                    File.Move(tmp, input);
+                    ok = true;
+                    try { File.Delete(bak); } catch { }
+                    Log.Write("rotation saved: " + input + " angle=" + a);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("rotation save failed: " + ex.Message);
+                    try { if (!File.Exists(input) && File.Exists(bak)) File.Move(bak, input); } catch { }
+                }
+            }
+            else
+            {
+                Log.Write("rotation ffmpeg failed: " + input + " exit=" + code);
+            }
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            if (rotationPanel != null) rotationPanel.Visibility = Visibility.Collapsed;
+            if (rotateBtn != null) rotateBtn.IsEnabled = true;
+            if (closing) return;
+            if (!ok && rotationGpuAttempt)
+            {
+                Log.Write("rotation gpu failed, retrying on cpu: " + input);
+                rotationGpuAttempt = false;
+                StartRotationSave(input, a, true);
+                return;
+            }
+            bool current = items != null && index >= 0 && index < items.Count &&
+                           string.Equals(items[index].Path, input, StringComparison.OrdinalIgnoreCase);
+            if (!ok)
+            {
+                QuickDialog.Message(this, "旋转视频", "旋转视频失败。\n\n请确认视频没有被其他程序占用，或该格式支持旋转写入。");
+            }
+            if (current)
+            {
+                angle = 0;
+                ApplyRotation();
+                LoadItem(index);
+            }
+        }
+
+        void CancelRotation()
+        {
+            if (rotationPromptTimer != null) rotationPromptTimer.Stop();
+            if (!rotationInProgress) return;
+            rotationGeneration++;
+            rotationInProgress = false;
+            Process p = rotationProcess;
+            rotationProcess = null;
+            if (p != null)
+            {
+                try { if (!p.HasExited) p.Kill(); } catch { }
+                try { p.Dispose(); } catch { }
+            }
+            string tmp = rotationTempPath;
+            rotationTempPath = null;
+            if (!string.IsNullOrEmpty(tmp))
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            }
+            if (rotationPanel != null) rotationPanel.Visibility = Visibility.Collapsed;
+            if (rotateBtn != null) rotateBtn.IsEnabled = true;
+            Log.Write("rotation cancelled");
         }
 
         static bool RunProcess(string exe, string args)
@@ -4100,7 +4588,7 @@ namespace QuickLook
 
         void SyncSelectionFromExplorer()
         {
-            if (closing || trimMode || explorerWindow == IntPtr.Zero) return;
+            if (closing || trimMode || IsRotationBusyOrPrompting() || explorerWindow == IntPtr.Zero) return;
             try
             {
                 bool active = Native.GetForegroundWindow() == explorerWindow;
@@ -4140,6 +4628,9 @@ namespace QuickLook
         public void RequestClose()
         {
             if (closing) return;
+            HandOffPendingImageRotation();
+            StopImageRotationTimer();
+            CancelRotation();
             closing = true;
             try { player.Pause(); } catch { }
             AnimateClose();

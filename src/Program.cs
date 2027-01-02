@@ -38,6 +38,32 @@ namespace QuickLook
             Log.Write("===== QuickLook start, args=" + string.Join(" ", args) + " =====");
             Log.Write("station: " + Native.DescribeStation());
             Theme.Load();
+            GpuAcceleration.Load();
+
+            // --preferences : open the preferences dialog directly (debug / single-shot).
+            if (args.Length >= 1 && args[0] == "--preferences")
+            {
+                Application appPrefs = new Application();
+                appPrefs.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                appPrefs.Startup += delegate
+                {
+                    try
+                    {
+                        GpuPreferencesDialog dlg = new GpuPreferencesDialog();
+                        dlg.ShowDialog();
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("preferences failed: " + ex);
+                    }
+                    finally
+                    {
+                        appPrefs.Shutdown();
+                    }
+                };
+                appPrefs.Run();
+                return;
+            }
 
             // --preview <file> [--rotate <deg>] [--trim] : open the preview window directly (debug / single-shot).
             if (args.Length >= 2 && args[0] == "--preview")
@@ -463,6 +489,23 @@ namespace QuickLook
                     popup.IsOpen = false;
                 };
                 panel.Children.Add(startupRow);
+
+                Border preferencesRow = MakeMenuRow("首选项…", false, false, dark);
+                preferencesRow.MouseLeftButtonUp += delegate
+                {
+                    popup.IsOpen = false;
+                    try { if (prewarmWindow != null) prewarmWindow.Hide(); } catch { }
+                    try
+                    {
+                        GpuPreferencesDialog dlg = new GpuPreferencesDialog();
+                        dlg.ShowDialog();
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("preferences failed: " + ex.Message);
+                    }
+                };
+                panel.Children.Add(preferencesRow);
 
 
 

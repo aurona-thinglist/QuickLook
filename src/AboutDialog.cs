@@ -31,6 +31,7 @@ namespace QuickLook
             Background = new SolidColorBrush(bg);
 
             BuildUi(fg, sub, dark);
+            DialogChrome.EnableDrag(this);
 
             SourceInitialized += delegate
             {
@@ -100,7 +101,7 @@ namespace QuickLook
             panel.Children.Add(name);
 
             TextBlock version = new TextBlock();
-            version.Text = "版本 1.6.4";
+            version.Text = "版本 1.6.8";
             version.FontFamily = Theme.UiFont;
             version.FontSize = 12.5;
             version.Foreground = new SolidColorBrush(sub);
@@ -120,35 +121,7 @@ namespace QuickLook
             Grid root = new Grid();
             root.Children.Add(panel);
 
-            Button close = new Button();
-            close.Content = "\uE711";
-            close.FontFamily = new FontFamily("Segoe MDL2 Assets");
-            close.FontSize = 10;
-            close.Width = 24;
-            close.Height = 24;
-            close.HorizontalAlignment = HorizontalAlignment.Left;
-            close.VerticalAlignment = VerticalAlignment.Top;
-            close.Margin = new Thickness(10, 10, 0, 0);
-            close.Cursor = Cursors.Hand;
-            close.Foreground = new SolidColorBrush(fg);
-            close.Background = new SolidColorBrush(dark ? Color.FromRgb(0x3A, 0x3A, 0x44) : Color.FromRgb(0xE3, 0xE3, 0xEA));
-            close.BorderThickness = new Thickness(0);
-            ControlTemplate ct = new ControlTemplate(typeof(Button));
-            FrameworkElementFactory cb = new FrameworkElementFactory(typeof(Border));
-            cb.SetValue(Border.CornerRadiusProperty, new CornerRadius(12));
-            cb.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
-            FrameworkElementFactory cc = new FrameworkElementFactory(typeof(ContentPresenter));
-            cc.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            cc.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            cb.AppendChild(cc);
-            ct.VisualTree = cb;
-            close.Template = ct;
-            close.Click += delegate
-            {
-                DoubleAnimation fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(150));
-                fade.Completed += delegate { Close(); };
-                BeginAnimation(UIElement.OpacityProperty, fade);
-            };
+            Button close = DialogChrome.MakeCloseButton(this, dark);
             root.Children.Add(close);
 
             Border shell = new Border();
