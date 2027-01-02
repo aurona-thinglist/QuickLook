@@ -691,6 +691,26 @@ namespace QuickLook
             }
         }
 
+        public void ScrollHorizontalByWheel(double amount)
+        {
+            try
+            {
+                if (imageMode && imageViewer != null)
+                {
+                    imageViewer.ScrollHorizontalByWheel(amount);
+                    return;
+                }
+                if (innerScroll != null && innerScroll.ScrollableWidth > 0.5)
+                {
+                    double target = innerScroll.HorizontalOffset + amount;
+                    if (target < 0) target = 0;
+                    if (target > innerScroll.ScrollableWidth) target = innerScroll.ScrollableWidth;
+                    innerScroll.ScrollToHorizontalOffset(target);
+                }
+            }
+            catch { }
+        }
+
         public void NextPage()
         {
             try

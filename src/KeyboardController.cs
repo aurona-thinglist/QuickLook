@@ -107,10 +107,10 @@ namespace QuickLook
                             bool swallow = down ? OnSpaceDownFromHook() : OnSpaceUpFromHook();
                             if (swallow) return (IntPtr)1;
                         }
-                        else if (down && preview != null && preview.IsImageMode)
+                        else if (down && preview != null && (preview.IsImageMode || preview.IsWordMode))
                         {
-                            // In image mode the preview may not hold keyboard focus, so route the
-                            // arrow keys through the global hook to keep the explorer grid moving.
+                            // The preview may not hold keyboard focus; route image/Word arrow keys
+                            // through the global hook so they switch the selected file consistently.
                             int dx = 0, dy = 0;
                             if (info.vkCode == 0x25) dx = -1;
                             else if (info.vkCode == 0x27) dx = 1;

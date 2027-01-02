@@ -3244,6 +3244,19 @@ namespace QuickLook
             catch { }
         }
 
+        public void ScrollHorizontalByWheel(double amount)
+        {
+            try
+            {
+                if (scroll == null || scroll.ScrollableWidth <= 0.5) return;
+                double target = scroll.HorizontalOffset + amount;
+                if (target < 0) target = 0;
+                if (target > scroll.ScrollableWidth) target = scroll.ScrollableWidth;
+                scroll.ScrollToHorizontalOffset(target);
+            }
+            catch { }
+        }
+
         public OfficeFlowViewer(FlowDocument live, FlowDocument images, double pageWidth, double pageHeight)
         {
             liveDoc = live;
@@ -3557,11 +3570,11 @@ namespace QuickLook
             }
             if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
             {
-                scroll.ScrollToHorizontalOffset(Math.Max(0, Math.Min(scroll.ScrollableWidth, scroll.HorizontalOffset - e.Delta * 0.6)));
+                scroll.ScrollToHorizontalOffset(Math.Max(0, Math.Min(scroll.ScrollableWidth, scroll.HorizontalOffset - e.Delta * 0.4)));
             }
             else
             {
-                scroll.ScrollToVerticalOffset(Math.Max(0, Math.Min(scroll.ScrollableHeight, scroll.VerticalOffset - e.Delta * 0.6)));
+                scroll.ScrollToVerticalOffset(Math.Max(0, Math.Min(scroll.ScrollableHeight, scroll.VerticalOffset - e.Delta * 0.4)));
             }
             e.Handled = true;
         }
@@ -3634,6 +3647,19 @@ namespace QuickLook
         }
         public double PageWidthPublic { get { return PageWidth; } }
         public double PageHeightPublic { get { return PageHeight; } }
+
+        public void ScrollHorizontalByWheel(double amount)
+        {
+            try
+            {
+                if (scroll == null || scroll.ScrollableWidth <= 0.5) return;
+                double target = scroll.HorizontalOffset + amount;
+                if (target < 0) target = 0;
+                if (target > scroll.ScrollableWidth) target = scroll.ScrollableWidth;
+                scroll.ScrollToHorizontalOffset(target);
+            }
+            catch { }
+        }
 
         public OfficePageViewer(DocumentPaginator pag, double pageWidth, double pageHeight)
             : this(pag, pageWidth, pageHeight, null)
@@ -3895,7 +3921,16 @@ namespace QuickLook
 
         void OnPreviewWheel(object sender, MouseWheelEventArgs e)
         {
-            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+            {
+                if (e.Delta == 0) { e.Handled = true; return; }
+                if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                    ScrollHorizontalByWheel(-e.Delta * 0.4);
+                else
+                    scroll.ScrollToVerticalOffset(Math.Max(0, Math.Min(scroll.ScrollableHeight, scroll.VerticalOffset - e.Delta * 0.4)));
+                e.Handled = true;
+                return;
+            }
             zoomLevel *= e.Delta > 0 ? 1.1 : 1.0 / 1.1;
             if (zoomLevel < 0.5) zoomLevel = 0.5;
             if (zoomLevel > 4.0) zoomLevel = 4.0;

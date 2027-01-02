@@ -1062,7 +1062,18 @@ namespace QuickLook
             PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e)
             {
                 if (!isImage) return;
-                ApplyImageZoom(e.Delta > 0 ? 1.12 : 1.0 / 1.12);
+                if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+                {
+                    ApplyImageZoom(e.Delta > 0 ? 1.12 : 1.0 / 1.12);
+                }
+                else if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                {
+                    PanImageByWheel(e.Delta * 0.4, 0);
+                }
+                else
+                {
+                    PanImageByWheel(0, e.Delta * 0.4);
+                }
                 e.Handled = true;
             };
             if (zoomResetBtn != null)
@@ -1215,6 +1226,12 @@ namespace QuickLook
                 try { Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int)); } catch { }
                 IntPtr ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE);
                 Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, (IntPtr)(ex.ToInt64() | Native.WS_EX_TOOLWINDOW));
+                try
+                {
+                    HwndSource src = HwndSource.FromHwnd(hwnd);
+                    if (src != null) src.AddHook(WndProc);
+                }
+                catch { }
 
             };
 
@@ -1379,6 +1396,43 @@ namespace QuickLook
             e.Handled = true;
         }
 
+        IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == 0x020E)
+            {
+                int delta = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
+                if (delta != 0)
+                {
+                    if (isImage)
+                    {
+                        PanImageByWheel(-delta * 0.4, 0);
+                        handled = true;
+                    }
+                    else if (ScrollOfficeHorizontally(delta * 0.4))
+                    {
+                        handled = true;
+                    }
+                }
+            }
+            return IntPtr.Zero;
+        }
+
+        bool ScrollOfficeHorizontally(double amount)
+        {
+            try
+            {
+                if (officeScroll == null || officeScroll.Content == null || officeScroll.Visibility != Visibility.Visible) return false;
+                OfficeFlowViewer flow = officeScroll.Content as OfficeFlowViewer;
+                if (flow != null) { flow.ScrollHorizontalByWheel(amount); return true; }
+                OfficeXpsViewer xps = officeScroll.Content as OfficeXpsViewer;
+                if (xps != null) { xps.ScrollHorizontalByWheel(amount); return true; }
+                OfficePageViewer page = officeScroll.Content as OfficePageViewer;
+                if (page != null) { page.ScrollHorizontalByWheel(amount); return true; }
+            }
+            catch { }
+            return false;
+        }
+
         void e_RightRotate()
         {
             Rotate(-90);
@@ -1386,6 +1440,12 @@ namespace QuickLook
 
         void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (IsWordMode && (e.Key == Key.Left || e.Key == Key.Right || e.Key == Key.Up || e.Key == Key.Down))
+            {
+                e.Handled = true;
+                NavigateArrow((e.Key == Key.Right || e.Key == Key.Down) ? 1 : -1, 0);
+                return;
+            }
             if (isOffice && officeScroll != null && officeScroll.Content is OfficeFlowViewer)
             {
                 OfficeFlowViewer fv = (OfficeFlowViewer)officeScroll.Content;
@@ -1554,7 +1614,7 @@ namespace QuickLook
             convertFailed = false;
             triedMpv = false;
             StopMpv();
-            if (isImage && gridItems == null && items.Count == 1)
+            if ((isImage || IsWordMode) && gridItems == null && items.Count == 1)
             {
                 SetupImageGrid();
                 item = items[index];
@@ -2238,7 +2298,8 @@ namespace QuickLook
             {
                 string current = items[0].Path;
                 string folder = System.IO.Path.GetDirectoryName(current);
-                List<ShellContext.GridItem> grid = ShellContext.GetFolderImages(folder, Native.GetForegroundWindow());
+                IntPtr folderWindow = explorerWindow != IntPtr.Zero ? explorerWindow : Native.GetForegroundWindow();
+                List<ShellContext.GridItem> grid = ShellContext.GetFolderImages(folder, folderWindow);
                 if (grid.Count < 2) return;
                 int cur = -1;
                 for (int i = 0; i < grid.Count; i++)
@@ -2260,6 +2321,20 @@ namespace QuickLook
         public bool IsImageMode
         {
             get { return isImage; }
+        }
+
+        public bool IsWordMode
+        {
+            get
+            {
+                try
+                {
+                    if (index < 0 || index >= items.Count) return false;
+                    string ext = System.IO.Path.GetExtension(items[index].Path).ToLowerInvariant();
+                    return ext == ".docx" || ext == ".doc";
+                }
+                catch { return false; }
+            }
         }
 
         public IntPtr ExplorerWindow
@@ -2296,7 +2371,24 @@ namespace QuickLook
 
         public void NavigateArrow(int dx, int dy)
         {
-            if (isImage) NavigateGrid(dx, dy);
+            int step = (dx > 0 || dy > 0) ? 1 : -1;
+            if (isImage)
+            {
+                if (gridItems != null) NavigateGrid(dx, dy);
+                else if (items.Count > 1) Step(step);
+                return;
+            }
+            if (IsWordMode)
+            {
+                if (items.Count > 1)
+                {
+                    Step(step);
+                    if (gridItems != null)
+                    {
+                        try { ShellContext.SelectInExplorer(explorerWindow, items[index].Path); } catch { }
+                    }
+                }
+            }
         }
 
         void NavigateGrid(int dx, int dy)
@@ -3024,6 +3116,24 @@ namespace QuickLook
             if (mpvPlayer != null) mpvPlayer.SetMuted(muted);
             else player.IsMuted = muted;
             UpdateMuteGlyph();
+        }
+
+        void PanImageByWheel(double screenDx, double screenDy)
+        {
+            if (imagePanTransform == null || stage == null || pic == null) return;
+            double s, maxSX, maxSY, maxPX, maxPY;
+            GetImageGeometry(out s, out maxSX, out maxSY, out maxPX, out maxPY);
+            if (maxSX <= 0.5 && maxSY <= 0.5) return;
+            double sx, sy;
+            ImagePanToScreen(out sx, out sy);
+            double targetX = Math.Max(-maxSX, Math.Min(maxSX, sx + screenDx));
+            double targetY = Math.Max(-maxSY, Math.Min(maxSY, sy + screenDy));
+            double px, py;
+            ImageScreenToPan(targetX, targetY, out px, out py);
+            imagePanTransform.X = px;
+            imagePanTransform.Y = py;
+            ClampImagePan();
+            UpdateImageScrollIndicators();
         }
 
         void ApplyImageZoom(double factor)
