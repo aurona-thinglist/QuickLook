@@ -1896,7 +1896,7 @@ namespace QuickLook
             Log.Write("converted playback: " + cachePath);
         }
 
-        void StartConvert(string source, string ffmpeg, string cachePath)
+        void StartConvert(string source, string ffmpeg, string cachePath, bool forceCpu = false)
         {
             string dir = ConvertCacheDir();
             Directory.CreateDirectory(dir);
@@ -1917,8 +1917,11 @@ namespace QuickLook
             converting = true;
             convertFailed = false;
             int gen = ++convertGeneration;
+            string gpu = forceCpu ? null : GpuAcceleration.ResolveEncoder(ffmpeg);
+            string videoArgs = gpu != null ? GpuAcceleration.EncoderOptions(gpu) : "-c:v libx264 -preset ultrafast -crf 28";
+            bool usedGpu = gpu != null;
             string args = "-hide_banner -loglevel error -nostdin -y -progress pipe:1 -i \"" + source +
-                "\" -vf \"scale=-2:720\" -c:v libx264 -preset ultrafast -crf 28 -c:a aac -b:a 128k -f mp4 -movflags +faststart \"" + temp + "\"";
+                "\" -vf \"scale=-2:720\" " + videoArgs + " -c:a aac -b:a 128k -f mp4 -movflags +faststart \"" + temp + "\"";
             ProcessStartInfo psi = new ProcessStartInfo(ffmpeg, args);
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
@@ -1952,13 +1955,23 @@ namespace QuickLook
             {
                 int code = -1;
                 try { code = p.ExitCode; } catch { }
-                Dispatcher.BeginInvoke(new Action(delegate { OnConvertExited(gen, code, temp, cachePath, source); }));
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (gen != convertGeneration) return;
+                    if (code != 0 && usedGpu)
+                    {
+                        Log.Write("convert gpu failed, retrying on cpu: " + source);
+                        StartConvert(source, ffmpeg, cachePath, true);
+                        return;
+                    }
+                    OnConvertExited(gen, code, temp, cachePath, source);
+                }));
             };
             convertProcess = p;
             p.Start();
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
-            Log.Write("convert start (" + Math.Round(convertTotal) + "s): " + source);
+            Log.Write("convert start (" + Math.Round(convertTotal) + "s, encoder=" + (gpu == null ? "cpu/libx264" : gpu) + "): " + source);
         }
 
         void OnConvertExited(int gen, int code, string temp, string cachePath, string source)
@@ -4327,10 +4340,22 @@ namespace QuickLook
                 if (!RunProcess(ffmpeg, args))
                 {
                     // fallback to a re-encode when stream copy fails
+                    string cpuVideo = "-c:v libx264 -preset veryfast -crf 20";
+                    string gpu = GpuAcceleration.ResolveEncoder(ffmpeg);
+                    string video = gpu != null ? GpuAcceleration.EncoderOptions(gpu) : cpuVideo;
                     args = string.Format(
-                        "-y -hide_banner -loglevel error -ss {0:0.###} -to {1:0.###} -i \"{2}\" -c:v libx264 -preset veryfast -crf 20 -c:a aac \"{3}\"",
-                        start, end, input, output);
-                    if (!RunProcess(ffmpeg, args))
+                        "-y -hide_banner -loglevel error -ss {0:0.###} -to {1:0.###} -i \"{2}\" {3} -c:a aac \"{4}\"",
+                        start, end, input, video, output);
+                    bool ok = RunProcess(ffmpeg, args);
+                    if (!ok && gpu != null)
+                    {
+                        Log.Write("trim gpu failed, retrying on cpu: " + input);
+                        args = string.Format(
+                            "-y -hide_banner -loglevel error -ss {0:0.###} -to {1:0.###} -i \"{2}\" {3} -c:a aac \"{4}\"",
+                            start, end, input, cpuVideo, output);
+                        ok = RunProcess(ffmpeg, args);
+                    }
+                    if (!ok)
                     {
                         MessageBox.Show(this, "裁剪失败，ffmpeg 没能生成文件。", "调整视频长度", MessageBoxButton.OK, MessageBoxImage.Error);
                         try { if (File.Exists(output)) File.Delete(output); } catch { }

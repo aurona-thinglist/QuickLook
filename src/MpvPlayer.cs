@@ -80,7 +80,9 @@ namespace QuickLook
             if (ctx == IntPtr.Zero) throw new InvalidOperationException("mpv_create failed");
             SetOption("wid", wid.ToInt64().ToString(CultureInfo.InvariantCulture));
             SetOption("vo", "gpu");
-            SetOption("hwdec", "auto-safe");
+            GpuAcceleration.Load();
+            SetOption("hwdec", GpuAcceleration.Enabled ? "auto-safe" : "no");
+            Log.Write("mpv hwdec=" + (GpuAcceleration.Enabled ? "auto-safe" : "no"));
             SetOption("config", "no");
             SetOption("terminal", "no");
             SetOption("msg-level", "all=no");

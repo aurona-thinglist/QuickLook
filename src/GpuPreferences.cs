@@ -287,7 +287,7 @@ namespace QuickLook
             panel.Children.Add(title);
 
             TextBlock subtitle = new TextBlock();
-            subtitle.Text = "视频旋转 · 显卡加速";
+            subtitle.Text = "视频 · 显卡加速";
             subtitle.FontFamily = Theme.UiFont;
             subtitle.FontSize = 12;
             subtitle.Foreground = new SolidColorBrush(sub);
@@ -360,7 +360,7 @@ namespace QuickLook
             panel.Children.Add(cardBorder);
 
             TextBlock hint = new TextBlock();
-            hint.Text = "显卡加速只影响视频旋转；所选类型不可用或编码失败时会回退 CPU。";
+            hint.Text = "显卡加速用于视频旋转、视频转码 / 裁剪重编码和 mpv 视频硬解；所选类型不可用或编码失败时会回退 CPU。普通 WPF 视频播放与 Word / PDF 页面渲染由系统、Office 和 WPF 处理，没有应用内 GPU 开关。";
             hint.FontFamily = Theme.UiFont;
             hint.FontSize = 11.5;
             hint.Foreground = new SolidColorBrush(sub);

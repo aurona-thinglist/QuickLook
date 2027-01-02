@@ -101,7 +101,7 @@ namespace QuickLook
             panel.Children.Add(name);
 
             TextBlock version = new TextBlock();
-            version.Text = "版本 1.6.8";
+            version.Text = "版本 1.6.9";
             version.FontFamily = Theme.UiFont;
             version.FontSize = 12.5;
             version.Foreground = new SolidColorBrush(sub);
