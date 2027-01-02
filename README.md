@@ -67,3 +67,12 @@ QuickLook.exe --read-selection [hwnd]            # 读取某个资源管理器�
 
 日志：`%LOCALAPPDATA%\QuickLook\quicklook.log`，不可写时落在 exe 同目录。
 
+---
+
+## 请作者喝咖啡
+
+如果快览帮到了你，可以微信扫码请作者喝杯咖啡。赞助纯属自愿，不影响快览的免费使用。
+
+<img src="assets/donate.jpg" alt="微信扫码请作者喝咖啡" width="280">
+
+
