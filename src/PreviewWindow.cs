@@ -1160,12 +1160,12 @@ namespace QuickLook
                 {
                     if (!draggingImage || imagePanTransform == null) return;
                     Point p = e.GetPosition(stage);
-                    double adx = (p.X - imageDragStart.X) * 2.2;
-                    double ady = (p.Y - imageDragStart.Y) * 2.2;
-                    double rot = ((angle % 360) + 360) % 360 * Math.PI / 180.0;
-                    double rcos = Math.Cos(rot), rsin = Math.Sin(rot);
-                    imagePanTransform.X += adx * rcos + ady * rsin;
-                    imagePanTransform.Y += -adx * rsin + ady * rcos;
+                    double screenDx = (p.X - imageDragStart.X) * 2.2;
+                    double screenDy = (p.Y - imageDragStart.Y) * 2.2;
+                    double panDx, panDy;
+                    ImageScreenToPan(screenDx, screenDy, out panDx, out panDy);
+                    imagePanTransform.X += panDx;
+                    imagePanTransform.Y += panDy;
                     ClampImagePan();
                     imageDragStart = p;
                     UpdateImageScrollIndicators();
