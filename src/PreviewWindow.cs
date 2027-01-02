@@ -1160,8 +1160,8 @@ namespace QuickLook
                 {
                     if (!draggingImage || imagePanTransform == null) return;
                     Point p = e.GetPosition(stage);
-                    double screenDx = (p.X - imageDragStart.X) * 2.0;
-                    double screenDy = (p.Y - imageDragStart.Y) * 2.0;
+                    double screenDx = (p.X - imageDragStart.X) * 1.8;
+                    double screenDy = (p.Y - imageDragStart.Y) * 1.8;
                     double panDx, panDy;
                     ImageScreenToPan(screenDx, screenDy, out panDx, out panDy);
                     imagePanTransform.X += panDx;
